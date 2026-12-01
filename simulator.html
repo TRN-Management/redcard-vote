@@ -133,7 +133,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 var RC = (function () {
   'use strict';
   var FACE = { H: 'หัว', T: 'ก้อย' };
-  var MAX_OPTIONS = 8;
+  var MAX_OPTIONS = 64;   // เพดานของตัวจำลองเท่านั้น (ระบบจริงไม่จำกัดจำนวนตัวเลือก)
 
   function mulberry32(a) {
     return function () {
@@ -665,7 +665,7 @@ function defineTests(RC) {
     ['ต้องมีผู้ชนะ 1 อันเสมอ (สุ่ม 3,000 เกม หลายค่าตั้ง)', function () {
       var rng = RC.mulberry32(2026);
       for (var k = 0; k < 3000; k++) {
-        var n = 2 + (k % 7), v = 1 + Math.floor(rng() * 30), c = RC.defaultConfig();
+        var n = 2 + (k % 19), v = 1 + Math.floor(rng() * 30), c = RC.defaultConfig();
         c.optionCount = n; c.voters = v;
         c.names = range(0, n).map(function (i) { return 'o' + i; });
         var g = RC.playToEnd(RC.createGame(c, { log: false }), rng), prev = null, num = function (a, b) { return a - b; };
@@ -703,9 +703,9 @@ function defineTests(RC) {
     }],
     ['ตรวจค่าตั้ง', function () {
       eq(RC.validateConfig(RC.defaultConfig()), []);
-      var c = RC.defaultConfig(); c.optionCount = 9; ok(RC.validateConfig(c).length > 0, 'เกิน 8 ต้องไม่ผ่าน');
+      var c = RC.defaultConfig(); c.optionCount = RC.MAX_OPTIONS + 1; ok(RC.validateConfig(c).length > 0, 'เกินเพดานตัวจำลองต้องไม่ผ่าน');
       c = RC.defaultConfig(); c.optionCount = 1; ok(RC.validateConfig(c).length > 0, 'น้อยกว่า 2 ต้องไม่ผ่าน');
-      [2, 3, 5, 6, 7].forEach(function (n) { var x = RC.defaultConfig(); x.optionCount = n; eq(RC.validateConfig(x), [], 'n=' + n); });
+      [2, 3, 5, 6, 7, 9, 20].forEach(function (n) { var x = RC.defaultConfig(); x.optionCount = n; for (var j = 0; j < n; j++) x.names[j] = 'o' + j; eq(RC.validateConfig(x), [], 'n=' + n); });
       eq(RC.roundSizes(5), [5, 3, 2]); eq(RC.roundSizes(7), [7, 4, 2]); eq(RC.roundSizes(2), [2]);
     }]
   ];
@@ -1047,7 +1047,7 @@ if (typeof module !== 'undefined') module.exports.runTests = runTests;
     if (!draftCfg) draftCfg = JSON.parse(JSON.stringify(ui.cfg));
     var c = draftCfg, errs = RC.validateConfig(c), first = RC.computeThreshold(c.voters || 0, c.optionCount || 1);
     var h = '<section class="panel"><h2>ค่าตั้งเกม</h2><div class="grid2">';
-    h += '<div><label class="f">จำนวนตัวเลือก (2–' + RC.MAX_OPTIONS + ', คี่ได้ — มีบาย)</label><select class="in" id="sCount">' + [2, 3, 4, 5, 6, 7, 8].map(function (n) { return '<option' + (n === c.optionCount ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>';
+    h += '<div><label class="f">จำนวนตัวเลือก (2–' + RC.MAX_OPTIONS + ', คี่ได้ — มีบาย)</label><input type="number" min="2" max="' + RC.MAX_OPTIONS + '" id="sCount" value="' + c.optionCount + '"></div>';
     h += '<div><label class="f">จำนวนคนโหวต</label><input type="number" min="1" max="999" id="sVoters" value="' + c.voters + '"></div>';
     h += '<div><label class="f">ใบแดง</label><div style="padding:8px 0">คนละ 1 ใบ ใช้ได้ครั้งเดียวทั้งเกม</div></div></div>';
     h += '<label class="f">เกณฑ์ใบแดงที่ต้องใช้ตัด 1 อัน</label><div class="note">คำนวณใหม่ทุกรอบ: <b>ใบแดงที่เหลือ ÷ จำนวนตัวเลือกในรอบนั้น (รวมตัวที่ได้บาย) ปัดเศษทิ้ง</b><br>ถ้าได้ 0 = ปิดใบแดงรอบนั้น (ห้ามวาง ทุกคู่ไปโหวต)<br>ค่าตั้งนี้ รอบแรก = ⌊' + (c.voters || 0) + ' ÷ ' + c.optionCount + '⌋ = <b>' + first + '</b>' + (first < 1 ? ' → ปิดใบแดงตั้งแต่รอบแรก' : ' ใบ') + ' · รอบถัดไปขึ้นกับว่ามีคนใช้ใบไปเท่าไร</div>';
@@ -1060,7 +1060,7 @@ if (typeof module !== 'undefined') module.exports.runTests = runTests;
     $('#tab-settings').innerHTML = h;
 
     $('#sCount').onchange = function (e) {
-      c.optionCount = +e.target.value;
+      c.optionCount = Math.max(2, Math.min(RC.MAX_OPTIONS, parseInt(e.target.value, 10) || 2));
       for (var j = 0; j < c.optionCount; j++) if (!c.names[j]) c.names[j] = 'ตัวเลือก ' + (j + 1);
       renderSettings();
     };

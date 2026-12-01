@@ -121,7 +121,7 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertic
 var RC = (function () {
   'use strict';
   var FACE = { H: 'หัว', T: 'ก้อย' };
-  var MAX_OPTIONS = 8;
+  var MAX_OPTIONS = 64;   // เพดานของตัวจำลองเท่านั้น (ระบบจริงไม่จำกัดจำนวนตัวเลือก)
 
   function mulberry32(a) {
     return function () {
@@ -473,7 +473,6 @@ var Live = (function () {
   function finalErrors(groups) {
     var inc = groups.filter(function (g) { return g.include; }), e = [], seen = {};
     if (inc.length < 2) e.push('ต้องมีตัวเลือกที่เข้าแข่งอย่างน้อย 2 ตัว (ตอนนี้ ' + inc.length + ')');
-    if (inc.length > RC.MAX_OPTIONS) e.push('เลือกเข้าแข่งได้สูงสุด ' + RC.MAX_OPTIONS + ' ตัว (ตอนนี้ ' + inc.length + ') — เอาเครื่องหมายถูกออกให้เหลือ ' + RC.MAX_OPTIONS);
     inc.forEach(function (g) {
       if (!clean(g.name)) { e.push('มีตัวเลือกที่ชื่อว่าง'); return; }
       var k = norm(g.name); if (seen[k]) e.push('ชื่อซ้ำกัน: "' + clean(g.name) + '" — รวมกลุ่มหรือเปลี่ยนชื่อให้ต่างกัน'); seen[k] = 1;
@@ -629,10 +628,11 @@ function defineLiveTests(RC, Live) {
       g = Live.addGroup(g, ' ก๋วยเตี๋ยว '); eq(g[2].name, 'ก๋วยเตี๋ยว'); eq(g[2].id, 'g4');
       throws(function () { Live.mergeGroups(g, 'g1', 'g1'); });
     }],
-    ['ตรวจรายชื่อสุดท้าย: 2–8 ตัว ห้ามชื่อว่าง ห้ามชื่อซ้ำ', function () {
+    ['ตรวจรายชื่อสุดท้าย: อย่างน้อย 2 ตัว ไม่จำกัดจำนวน ห้ามชื่อว่าง ห้ามชื่อซ้ำ', function () {
+      var many = []; for (var i = 0; i < 30; i++) many.push('ร้าน' + i);
+      eq(Live.finalErrors(Live.autoGroups(P(30, many))), [], '30 ตัวเลือกต้องผ่าน');
       var g = Live.autoGroups(P(10, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']));
-      ok(Live.finalErrors(g).some(function (e) { return e.indexOf('สูงสุด') >= 0; }), 'เกิน 8');
-      g[8].include = false; g[9].include = false; eq(Live.finalErrors(g), []);
+      eq(Live.finalErrors(g), [], '10 ตัวเลือกต้องผ่าน');
       g[1].name = ' A '; ok(Live.finalErrors(g).some(function (e) { return e.indexOf('ชื่อซ้ำ') >= 0; }), 'ชื่อซ้ำหลังเปลี่ยนชื่อ');
       g[1].name = ''; ok(Live.finalErrors(g).length > 0, 'ชื่อว่าง');
       ok(Live.finalErrors(Live.autoGroups(P(1, ['x']))).length > 0, 'น้อยกว่า 2');
@@ -728,12 +728,12 @@ function defineLiveTests(RC, Live) {
     ['จำลองเกมจริง 2,000 เกม (ผ่าน JSON ทุกขั้น): มีผู้ชนะ 1 เสมอ และบัญชีใบแดงถูก', function () {
       var rng = RC.mulberry32(99);
       for (var k = 0; k < 2000; k++) {
-        var nOpt = 2 + k % 7, nP = 1 + Math.floor(rng() * 20), sug = [];
+        var nOpt = 2 + k % 19, nP = 1 + Math.floor(rng() * 20), sug = [];
         for (var i = 0; i < nOpt; i++) sug.push('opt' + i);
         var ps = P(Math.max(nP, nOpt), sug).slice(0, Math.max(nP, nOpt)), g = review(ps), priv = Live.startPlay(g, ps);
         var guard = 0;
         while (g.status === 'play') {
-          need(++guard < 50);
+          need(++guard < 300);
           if (!g.round || g.round.phase === 'end') { Live.startRound(g, priv, rng); g = json(g); priv = json(priv); continue; }
           if (k % 5 === 0 && Live.active(g).length > 1 && rng() < 0.1) Live.removePlayer(g, Live.active(g)[0], 'x');
           if (g.round.phase === 'red') {
@@ -978,7 +978,7 @@ function defineTests(RC) {
     ['ต้องมีผู้ชนะ 1 อันเสมอ (สุ่ม 3,000 เกม หลายค่าตั้ง)', function () {
       var rng = RC.mulberry32(2026);
       for (var k = 0; k < 3000; k++) {
-        var n = 2 + (k % 7), v = 1 + Math.floor(rng() * 30), c = RC.defaultConfig();
+        var n = 2 + (k % 19), v = 1 + Math.floor(rng() * 30), c = RC.defaultConfig();
         c.optionCount = n; c.voters = v;
         c.names = range(0, n).map(function (i) { return 'o' + i; });
         var g = RC.playToEnd(RC.createGame(c, { log: false }), rng), prev = null, num = function (a, b) { return a - b; };
@@ -1016,9 +1016,9 @@ function defineTests(RC) {
     }],
     ['ตรวจค่าตั้ง', function () {
       eq(RC.validateConfig(RC.defaultConfig()), []);
-      var c = RC.defaultConfig(); c.optionCount = 9; ok(RC.validateConfig(c).length > 0, 'เกิน 8 ต้องไม่ผ่าน');
+      var c = RC.defaultConfig(); c.optionCount = RC.MAX_OPTIONS + 1; ok(RC.validateConfig(c).length > 0, 'เกินเพดานตัวจำลองต้องไม่ผ่าน');
       c = RC.defaultConfig(); c.optionCount = 1; ok(RC.validateConfig(c).length > 0, 'น้อยกว่า 2 ต้องไม่ผ่าน');
-      [2, 3, 5, 6, 7].forEach(function (n) { var x = RC.defaultConfig(); x.optionCount = n; eq(RC.validateConfig(x), [], 'n=' + n); });
+      [2, 3, 5, 6, 7, 9, 20].forEach(function (n) { var x = RC.defaultConfig(); x.optionCount = n; for (var j = 0; j < n; j++) x.names[j] = 'o' + j; eq(RC.validateConfig(x), [], 'n=' + n); });
       eq(RC.roundSizes(5), [5, 3, 2]); eq(RC.roundSizes(7), [7, 4, 2]); eq(RC.roundSizes(2), [2]);
     }]
   ];
@@ -1269,8 +1269,8 @@ function demoBackend(asName) {
       (m ? '<p class="small">คุณ: <b>' + esc(m.name) + '</b>' + (m.suggestion ? ' · เสนอ "' + esc(m.suggestion) + '"' : '') + '</p>' : '<p class="small muted">คุณไม่ได้ลงทะเบียนทันเวลา — ดูผลได้แต่โหวตไม่ได้</p>') + '</section>';
     if (!isAdmin()) return h;
     var groups = g.groups || [], errs = Live.finalErrors(groups), inc = groups.filter(function (x) { return x.include; }).length;
-    h += '<section class="panel admin"><h2>กรรมการ · คัดตัวเลือก <span class="pill ' + (errs.length ? 'red' : 'green') + '">เข้าแข่ง ' + inc + '/' + RC.MAX_OPTIONS + '</span></h2>';
-    h += '<p class="small muted" style="margin-top:0">ชื่อที่พิมพ์ตรงกันรวมให้แล้ว · ถ้ามีชื่อที่หมายถึงสิ่งเดียวกัน ให้ "รวมเข้ากับ" แล้วตั้งชื่อให้ทุกคนเข้าใจตรงกัน · เอาเครื่องหมายถูกออกเพื่อไม่ให้ตัวนั้นเข้าแข่ง (สูงสุด ' + RC.MAX_OPTIONS + ')</p>';
+    h += '<section class="panel admin"><h2>กรรมการ · คัดตัวเลือก <span class="pill ' + (errs.length ? 'red' : 'green') + '">เข้าแข่ง ' + inc + ' ตัวเลือก</span></h2>';
+    h += '<p class="small muted" style="margin-top:0">ชื่อที่พิมพ์ตรงกันรวมให้แล้ว · ถ้ามีชื่อที่หมายถึงสิ่งเดียวกัน ให้ "รวมเข้ากับ" แล้วตั้งชื่อให้ทุกคนเข้าใจตรงกัน · ไม่จำกัดจำนวนตัวเลือก (อย่างน้อย 2) · เอาเครื่องหมายถูกออกถ้าไม่ต้องการให้ตัวนั้นเข้าแข่ง</p>';
     if (!groups.length) h += '<p class="muted small">ไม่มีใครเสนอชื่อ — เพิ่มตัวเลือกเองด้านล่าง</p>';
     groups.forEach(function (gr) {
       var others = groups.filter(function (x) { return x.id !== gr.id; });

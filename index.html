@@ -139,6 +139,8 @@ var RC = (function () {
   }
   function roundCount(n) { var r = 0; while ((1 << r) < n) r++; return r; }
   function roundName(i, total) { return i === total - 1 ? 'รอบชิง' : 'รอบ ' + (i + 1); }
+  /** ชื่อรอบจากจำนวนตัวเลือกในรอบนั้น (ตกทั้งคู่ทำให้จำนวนรอบเปลี่ยนได้) — เหลือ 2 = รอบชิง */
+  function roundLabel(i, nOpts) { return nOpts === 2 ? 'รอบชิง' : 'รอบ ' + (i + 1); }
 
   /** เกณฑ์ใบแดง = ใบแดงที่เหลืออยู่ ÷ จำนวนตัวเลือกในรอบนั้น (รวมตัวที่ได้บาย) ปัดเศษทิ้ง
    *  ได้ 0 = ปิดใบแดงรอบนั้น (ห้ามวาง ทุกคู่ไปโหวต) */
@@ -197,7 +199,7 @@ var RC = (function () {
   function judgePair(pair, counts, threshold) {
     var ca = counts[pair[0]] || 0, cb = counts[pair[1]] || 0;
     var closed = threshold < 1, ra = !closed && ca >= threshold, rb = !closed && cb >= threshold;
-    var o = { pair: pair, cards: [ca, cb], threshold: threshold, reached: [ra, rb], redClosed: closed, decided: false, loserIdx: null, method: null, votes: null, tie: false, coin: null };
+    var o = { pair: pair, cards: [ca, cb], threshold: threshold, reached: [ra, rb], redClosed: closed, decided: false, loserIdx: null, method: null, votes: null, voteHistory: [], tie: false, coin: null, bothOut: false };
     if (ra && rb) {
       if (ca !== cb) { o.decided = true; o.loserIdx = ca > cb ? 0 : 1; o.method = 'red-both'; }
       else o.voteKind = 'tiebreak';
@@ -206,20 +208,54 @@ var RC = (function () {
     } else o.voteKind = 'normal';
     return o;
   }
-  /** tally[0]=เสียงที่ตัดอันซ้าย, tally[1]=ตัดอันขวา; เสมอ → ทอยเหรียญ หัว=ซ้ายตก */
-  function decideVote(tally, coinFn) {
-    if (tally[0] !== tally[1]) return { loserIdx: tally[0] > tally[1] ? 0 : 1, tie: false, coin: null };
-    var c = coinFn();
-    return { loserIdx: c === 'H' ? 0 : 1, tie: true, coin: c };
+  /** ผลโหวตไม่เอาของคู่เดียว: tally[0]=ไม่เอาอันซ้าย, tally[1]=ไม่เอาอันขวา — คะแนนมากกว่าตก
+   *  เสมอครั้งแรก → โหวตใหม่ · เสมออีก: รอบชิง (เหลือ 2) ทอยเหรียญ หัว=ซ้ายตก / รอบอื่นตกรอบทั้งคู่
+   *  ctx = { revote: นี่คือการโหวตใหม่หรือไม่, final: รอบชิงหรือไม่, coin: ฟังก์ชันทอย } */
+  function decideVote(tally, ctx) {
+    if (tally[0] !== tally[1]) return { result: 'lose', loserIdx: tally[0] > tally[1] ? 0 : 1, coin: null };
+    if (!ctx.revote) return { result: 'revote' };
+    if (ctx.final) { var c = ctx.coin(); return { result: 'lose', loserIdx: c === 'H' ? 0 : 1, coin: c }; }
+    return { result: 'bothOut' };
   }
+  /** ใส่ผลโหวตลงคู่ที่โหวต คืนรายการคู่ที่ต้องโหวตใหม่ (ใช้ร่วมกันทั้งตัวจำลองและระบบจริง) */
+  function applyVotes(outcomes, votePairs, tallies, ctx) {
+    var again = [];
+    votePairs.forEach(function (pi, k) {
+      var o = outcomes[pi], t = tallies[k], d = decideVote(t, ctx);
+      o.votes = t; o.voteHistory = (o.voteHistory || []).concat([t]);
+      if (d.result === 'revote') { again.push(pi); return; }
+      o.decided = true;
+      if (d.result === 'bothOut') { o.bothOut = true; o.loserIdx = null; o.method = 'both-out'; return; }
+      o.loserIdx = d.loserIdx; o.coin = d.coin; o.tie = d.coin !== null;
+      o.method = o.voteKind === 'tiebreak' ? 'tiebreak-vote' : 'vote';
+    });
+    return again;
+  }
+  /** ตัวที่ผ่านเข้ารอบถัดไป (ตกทั้งคู่ = ไม่มีใครผ่านจากคู่นั้น) + ตัวที่ได้บาย */
+  function survivors(outcomes, bye) {
+    var s = [];
+    outcomes.forEach(function (o) { if (!o.bothOut) s.push(o.pair[1 - o.loserIdx]); });
+    if (bye !== null && bye !== undefined) s.push(bye);
+    return s;
+  }
+  function loserText(o, names) { return o.bothOut ? names[o.pair[0]] + ' และ ' + names[o.pair[1]] : names[o.pair[o.loserIdx]]; }
 
+  function voteText(o) {
+    var h = o.voteHistory && o.voteHistory.length ? o.voteHistory : (o.votes ? [o.votes] : []);
+    var s = 'โหวตไม่เอา ' + h[0][0] + ' : ' + h[0][1];
+    if (h.length > 1) s += ' เสมอ → โหวตใหม่ ' + h[1][0] + ' : ' + h[1][1];
+    if (o.bothOut) s += ' เสมออีก → ตกรอบทั้งคู่';
+    else if (o.tie) s += ' เสมออีก (รอบชิง) → ทอยเหรียญได้' + FACE[o.coin];
+    return s;
+  }
   function reasonText(o, names) {
-    var L = names[o.pair[0]], R = names[o.pair[1]], c = o.cards;
+    var c = o.cards;
+    var pre = o.voteKind === 'tiebreak' ? 'ถึงเกณฑ์ทั้งคู่และใบแดงเท่ากัน (' + c[0] + ' : ' + c[1] + ')'
+      : o.redClosed ? 'ปิดใบแดงรอบนี้' : 'ใบแดงไม่ถึงเกณฑ์ (' + c[0] + ' : ' + c[1] + ' / เกณฑ์ ' + o.threshold + ')';
     switch (o.method) {
       case 'red': return 'ใบแดง ' + c[o.loserIdx] + ' ใบ ถึงเกณฑ์ ' + o.threshold + ' (อีกฝั่ง ' + c[1 - o.loserIdx] + ' ใบ ไม่ถึง)';
       case 'red-both': return 'ถึงเกณฑ์ทั้งคู่ (' + c[0] + ' : ' + c[1] + ') → อันที่ได้ใบแดงมากกว่าตก';
-      case 'tiebreak-vote': return 'ถึงเกณฑ์ทั้งคู่และใบแดงเท่ากัน (' + c[0] + ' : ' + c[1] + ') → โหวตตัดสิน ' + o.votes[0] + ' : ' + o.votes[1] + (o.tie ? ' เสมอ → ทอยเหรียญได้' + FACE[o.coin] : '');
-      case 'vote': return (o.redClosed ? 'ปิดใบแดงรอบนี้' : 'ใบแดงไม่ถึงเกณฑ์ (' + c[0] + ' : ' + c[1] + ' / เกณฑ์ ' + o.threshold + ')') + ' → โหวตตัด ' + o.votes[0] + ' : ' + o.votes[1] + (o.tie ? ' เสมอ → ทอยเหรียญได้' + FACE[o.coin] : '');
+      case 'tiebreak-vote': case 'vote': case 'both-out': return pre + ' → ' + voteText(o);
     }
     return '';
   }
@@ -250,10 +286,11 @@ var RC = (function () {
     need(g.phase === 'ready' || g.phase === 'roundEnd', 'เริ่มรอบใหม่ไม่ได้ในช่วง ' + g.phase);
     var idx = g.rounds.length, mp = makePairs(g.remaining, rng, g.lastBye), pairs = mp.pairs;
     var holders = g.voters.filter(function (v) { return v.cards > 0; }).map(function (v) { return v.id; });
-    var nOpts = g.remaining.length, thr = computeThreshold(holders.length, nOpts);
-    var r = { index: idx, name: roundName(idx, g.totalRounds), threshold: thr, cardsLeft: holders.length, optionsInRound: nOpts, redClosed: thr < 1,
+    var nOpts = g.remaining.length, thr = computeThreshold(holders.length, nOpts), replay = !!g.replayNext;
+    g.replayNext = false; g.totalRounds = idx + roundCount(nOpts);
+    var r = { index: idx, name: roundLabel(idx, nOpts) + (replay ? ' (เล่นใหม่)' : ''), replay: replay, threshold: thr, cardsLeft: holders.length, optionsInRound: nOpts, redClosed: thr < 1,
       pairs: pairs, bye: mp.bye, fromBye: g.lastBye, order: [].concat.apply([], pairs), eligible: thr < 1 ? [] : holders,
-      placements: {}, outcomes: null, votePairs: [], votes: {}, spent: [], placed: 0 };
+      placements: {}, outcomes: null, votePairs: [], votes: {}, revote: false, spent: [], placed: 0, void: false };
     g.rounds.push(r); g.phase = 'red';
     log(g, 'round', 'เริ่ม' + r.name + ' — สุ่มจับคู่: ' + pairs.map(function (p) { return g.names[p[0]] + ' vs ' + g.names[p[1]]; }).join(' | '));
     log(g, 'info', 'เกณฑ์ใบแดง = ใบแดงที่เหลือ ' + r.cardsLeft + ' ÷ ตัวเลือก ' + nOpts + ' = ' + (r.cardsLeft / nOpts).toFixed(2).replace(/\.?0+$/, '') + ' → ปัดเศษทิ้ง = ' + thr + (r.redClosed ? ' → ปิดใบแดงรอบนี้ (ห้ามวาง ทุกคู่ไปโหวต)' : ' ใบ'));
@@ -312,26 +349,34 @@ var RC = (function () {
     need(g.phase === 'vote', 'ไม่อยู่ในช่วงโหวต');
     need(pendingVoters(g).length === 0, 'ห้ามงดออกเสียง: ยังโหวตไม่ครบทุกคน');
     var r = cur(g);
-    r.votePairs.forEach(function (pi) {
-      var o = r.outcomes[pi], t = [0, 0];
-      g.voters.forEach(function (v) { t[r.votes[v.id].choices[pi] === 'L' ? 0 : 1]++; });
-      var d = decideVote(t, function () { return coin(rng); });
-      o.votes = t; o.loserIdx = d.loserIdx; o.tie = d.tie; o.coin = d.coin; o.decided = true;
-      o.method = o.voteKind === 'tiebreak' ? 'tiebreak-vote' : 'vote';
-      if (d.tie) log(g, 'flip', 'โหวตเสมอ ' + t[0] + ' : ' + t[1] + ' (' + g.names[o.pair[0]] + ' vs ' + g.names[o.pair[1]] + ') → ทอยเหรียญได้' + FACE[d.coin] + ' = ตัด' + (d.coin === 'H' ? 'อันซ้าย' : 'อันขวา'));
-      log(g, 'decision', g.names[o.pair[o.loserIdx]] + ' ตกรอบ — ' + reasonText(o, g.names));
+    var tallies = r.votePairs.map(function (pi) { var t = [0, 0]; g.voters.forEach(function (v) { t[r.votes[v.id].choices[pi] === 'L' ? 0 : 1]++; }); return t; });
+    var pairsNow = r.votePairs.slice();
+    var again = applyVotes(r.outcomes, pairsNow, tallies, { revote: r.revote, final: r.optionsInRound === 2, coin: function () { return coin(rng); } });
+    pairsNow.forEach(function (pi) {
+      var o = r.outcomes[pi], t = o.votes;
+      if (!o.decided) { log(g, 'info', 'โหวตไม่เอาเสมอ ' + t[0] + ' : ' + t[1] + ' (' + g.names[o.pair[0]] + ' vs ' + g.names[o.pair[1]] + ') → โหวตใหม่'); return; }
+      if (o.tie) log(g, 'flip', 'โหวตใหม่ก็เสมอ ' + t[0] + ' : ' + t[1] + ' ในรอบชิง → ทอยเหรียญได้' + FACE[o.coin] + ' = ' + (o.coin === 'H' ? 'อันซ้าย' : 'อันขวา') + 'ตก');
+      log(g, 'decision', loserText(o, g.names) + ' ตกรอบ — ' + reasonText(o, g.names));
     });
+    if (again.length) { r.revote = true; r.votePairs = again; r.votes = {}; return; }   // ทุกคนโหวตใหม่เฉพาะคู่ที่เสมอ
     finalizeRound(g);
   }
   function finalizeRound(g) {
-    var r = cur(g);
+    var r = cur(g), rem = survivors(r.outcomes, r.bye);
     log(g, 'info', 'จบ' + r.name + ' · ยังมีใบแดง ' + g.voters.filter(function (v) { return v.cards > 0; }).length + ' คน');
-    g.remaining = r.outcomes.map(function (o) { return o.pair[1 - o.loserIdx]; });
-    if (r.bye !== null) g.remaining.push(r.bye);
-    g.lastBye = r.bye;
+    if (!rem.length) {   // ตกรอบทั้งคู่ทุกคู่ → ไม่เหลือใคร: เล่นรอบนี้ใหม่ สุ่มจับคู่ใหม่ (ใบแดงที่ใช้ไปไม่คืน)
+      r.void = true; g.remaining = r.order.slice(); g.lastBye = r.fromBye; g.replayNext = true; g.phase = 'roundEnd';
+      g.totalRounds = g.rounds.length + roundCount(g.remaining.length);
+      log(g, 'decision', 'ทุกคู่ตกรอบทั้งคู่ → ไม่เหลือตัวเลือก รอบนี้เป็นโมฆะ เล่นใหม่ด้วยตัวเลือกเดิม สุ่มจับคู่ใหม่ (ใบแดงที่ใช้ไปแล้วไม่คืน)');
+      return;
+    }
+    g.remaining = rem; g.lastBye = r.bye;
+    g.totalRounds = g.rounds.length + roundCount(rem.length);
     if (g.remaining.length === 1) { g.winner = g.remaining[0]; g.phase = 'done'; log(g, 'win', '🏆 ผู้ชนะ: ' + g.names[g.winner]); }
     else g.phase = 'roundEnd';
   }
+  /** ชื่อรอบถัดไป (ใช้บนปุ่มเริ่มรอบ) */
+  function nextRoundName(idx, nOpts, replay) { return roundLabel(idx, nOpts) + (replay ? ' (เล่นใหม่)' : ''); }
 
   function autoRedAll(g, rng) { var r = cur(g); pendingRed(g).forEach(function (id) { var s = simulateRedCard(r.order, rng); submitRed(g, id, s.target, { flips: s.flips }); }); }
   function autoVoteAll(g, rng) {
@@ -350,16 +395,23 @@ var RC = (function () {
   function playToEnd(g, rng) { var guard = 0; while (g.phase !== 'done') { step(g, rng); need(++guard < 1000, 'วนไม่จบ'); } return g; }
 
   function simulateMany(cfg, n, rng) {
-    var R = roundCount(cfg.optionCount), s = { games: n, wins: [], byes: [], placed: [], holders: [], thresholds: [], closed: [], redDecided: [], pairs: [], tieVotes: 0 };
+    var s = { games: n, wins: [], byes: [], reached: [], placed: [], holders: [], thresholds: [], closed: [], redDecided: [], pairs: [], revotes: 0, bothOut: 0, tieVotes: 0, replays: 0 };
     for (var i = 0; i < cfg.optionCount; i++) { s.wins.push(0); s.byes.push(0); }
-    for (var k = 0; k < R; k++) { s.placed.push(0); s.holders.push(0); s.thresholds.push(0); s.closed.push(0); s.redDecided.push(0); s.pairs.push(0); }
+    var KEYS = ['reached', 'placed', 'holders', 'thresholds', 'closed', 'redDecided', 'pairs'];
     for (var gi = 0; gi < n; gi++) {
       var g = playToEnd(createGame(cfg, { log: false }), rng);
       s.wins[g.winner]++;
       g.rounds.forEach(function (r, ri) {
-        s.placed[ri] += r.placed; s.holders[ri] += r.cardsLeft; s.thresholds[ri] += r.threshold; if (r.redClosed) s.closed[ri]++; s.pairs[ri] += r.pairs.length;
+        while (s.reached.length <= ri) KEYS.forEach(function (k) { s[k].push(0); });
+        s.reached[ri]++; s.placed[ri] += r.placed; s.holders[ri] += r.cardsLeft; s.thresholds[ri] += r.threshold; if (r.redClosed) s.closed[ri]++; s.pairs[ri] += r.pairs.length;
         if (r.bye !== null) s.byes[r.bye]++;
-        r.outcomes.forEach(function (o) { if (o.method === 'red' || o.method === 'red-both') s.redDecided[ri]++; if (o.tie) s.tieVotes++; });
+        if (r.void) s.replays++;
+        r.outcomes.forEach(function (o) {
+          if (o.method === 'red' || o.method === 'red-both') s.redDecided[ri]++;
+          if (o.voteHistory && o.voteHistory.length > 1) s.revotes++;
+          if (o.bothOut) s.bothOut++;
+          if (o.tie) s.tieVotes++;
+        });
       });
     }
     return s;
@@ -368,6 +420,7 @@ var RC = (function () {
   return { FACE: FACE, MAX_OPTIONS: MAX_OPTIONS, roundSizes: roundSizes, mulberry32: mulberry32, coin: coin, shuffle: shuffle, roundCount: roundCount, roundName: roundName,
     computeThreshold: computeThreshold, defaultConfig: defaultConfig, validateConfig: validateConfig, makePairs: makePairs,
     tossUse: tossUse, tossTarget: tossTarget, simulateRedCard: simulateRedCard, simulateVote: simulateVote, judgePair: judgePair, decideVote: decideVote,
+    applyVotes: applyVotes, survivors: survivors, loserText: loserText, roundLabel: roundLabel, nextRoundName: nextRoundName,
     reasonText: reasonText, redFlipText: redFlipText, createGame: createGame, current: cur, startRound: startRound, pendingRed: pendingRed,
     submitRed: submitRed, revealRed: revealRed, pendingVoters: pendingVoters, submitVote: submitVote, closeVoting: closeVoting,
     autoRedAll: autoRedAll, autoVoteAll: autoVoteAll, step: step, playToEnd: playToEnd, simulateMany: simulateMany };
@@ -451,8 +504,9 @@ var Live = (function () {
     need(!game.round || game.round.phase === 'end', 'รอบปัจจุบันยังไม่จบ');
     var idx = game.rounds.length, mp = RC.makePairs(game.remaining, rng, game.lastBye);
     var holders = active(game).filter(function (u) { return priv.spent.indexOf(u) < 0; });
-    var n = game.remaining.length, thr = RC.computeThreshold(holders.length, n);
-    var r = { index: idx, name: RC.roundName(idx, game.totalRounds),
+    var n = game.remaining.length, thr = RC.computeThreshold(holders.length, n), replay = !!game.replayNext;
+    game.replayNext = false; game.totalRounds = idx + RC.roundCount(n);
+    var r = { index: idx, name: RC.nextRoundName(idx, n, replay), replay: replay, vno: idx * 10, revote: false, void: false,
       pairs: mp.pairs.map(function (p) { return { l: p[0], r: p[1] }; }), order: [].concat.apply([], mp.pairs),
       bye: mp.bye, fromBye: game.lastBye, cardsLeft: holders.length, optionsInRound: n, threshold: thr, redClosed: thr < 1,
       phase: 'red', submitted: [], outcomes: null, votePairs: [], placed: 0 };
@@ -469,10 +523,12 @@ var Live = (function () {
     }
     return r;
   }
-  /** คนในรายชื่อที่ยังอยู่ ที่ส่งแล้วในรอบปัจจุบัน */
+  /** เลขอ้างอิงของเอกสารขั้นปัจจุบัน: ใบแดง = เลขรอบ, โหวต = vno (เลขรอบ×10 + ครั้งที่โหวต) */
+  function docKey(r) { return r.phase === 'vote' ? r.vno : r.index; }
+  /** คนในรายชื่อที่ยังอยู่ ที่ส่งแล้วในขั้นปัจจุบัน */
   function progress(game, docs) {
-    var r = game.round, a = active(game), seen = {};
-    docs.forEach(function (d) { if (d.round === r.index && a.indexOf(d.uid) >= 0) seen[d.uid] = 1; });
+    var r = game.round, a = active(game), seen = {}, key = docKey(r);
+    docs.forEach(function (d) { if (d.round === key && a.indexOf(d.uid) >= 0) seen[d.uid] = 1; });
     return a.filter(function (u) { return seen[u]; });
   }
   function waitingFor(game, docs) { var p = progress(game, docs); return active(game).filter(function (u) { return p.indexOf(u) < 0; }); }
@@ -499,31 +555,43 @@ var Live = (function () {
     });
     if (r.votePairs.length) { r.phase = 'vote'; r.submitted = []; } else finalize(game);
   }
-  /** ปิดโหวต: ทุกคนต้องโหวตครบ, คะแนนมากกว่าตกรอบ, เสมอทอยเหรียญ (หัว = ซ้ายตก) */
+  /** ปิดโหวต: ทุกคน (รวมคนที่ใช้ใบแดง) ต้องโหวตครบ, ไม่เอามากกว่าตกรอบ
+   *  เสมอ → โหวตใหม่เฉพาะคู่ที่เสมอ · เสมออีก: รอบชิงทอยเหรียญ (หัว = ซ้ายตก) / รอบอื่นตกทั้งคู่ */
   function closeVote(game, voteDocs, rng) {
     var r = game.round; need(r && r.phase === 'vote', 'ไม่อยู่ในขั้นโหวต');
     need(!waitingFor(game, voteDocs).length, 'ยังโหวตไม่ครบทุกคน');
     var a = active(game), nm = names(game);
-    var mine = voteDocs.filter(function (d) { return d.round === r.index && a.indexOf(d.uid) >= 0; });
-    r.votePairs.forEach(function (pi) {
-      var o = r.outcomes[pi], t = [0, 0];
+    var mine = voteDocs.filter(function (d) { return d.round === r.vno && a.indexOf(d.uid) >= 0; });
+    var pairsNow = r.votePairs.slice();
+    var tallies = pairsNow.map(function (pi) {
+      var t = [0, 0];
       mine.forEach(function (d) { var c = d.choices && d.choices[pi]; if (c === 'L') t[0]++; else if (c === 'R') t[1]++; });
-      var dv = RC.decideVote(t, function () { return RC.coin(rng); });
-      o.votes = t; o.loserIdx = dv.loserIdx; o.tie = dv.tie; o.coin = dv.coin; o.decided = true;
-      o.method = o.voteKind === 'tiebreak' ? 'tiebreak-vote' : 'vote';
-      if (dv.tie) log(game, 'info', 'โหวตเสมอ ' + t[0] + ' : ' + t[1] + ' (' + nm[o.pair[0]] + ' vs ' + nm[o.pair[1]] + ') → ทอยเหรียญได้' + RC.FACE[dv.coin]);
-      log(game, 'decision', nm[o.pair[o.loserIdx]] + ' ตกรอบ — ' + RC.reasonText(o, nm));
+      return t;
     });
+    var again = RC.applyVotes(r.outcomes, pairsNow, tallies, { revote: r.revote, final: r.optionsInRound === 2, coin: function () { return RC.coin(rng); } });
+    pairsNow.forEach(function (pi) {
+      var o = r.outcomes[pi], t = o.votes;
+      if (!o.decided) { log(game, 'info', 'โหวตไม่เอาเสมอ ' + t[0] + ' : ' + t[1] + ' (' + nm[o.pair[0]] + ' vs ' + nm[o.pair[1]] + ') → ทุกคนโหวตใหม่'); return; }
+      if (o.tie) log(game, 'info', 'โหวตใหม่ก็เสมอ ' + t[0] + ' : ' + t[1] + ' ในรอบชิง → ทอยเหรียญได้' + RC.FACE[o.coin]);
+      log(game, 'decision', RC.loserText(o, nm) + ' ตกรอบ — ' + RC.reasonText(o, nm));
+    });
+    if (again.length) { r.revote = true; r.vno += 1; r.votePairs = again; r.submitted = []; return; }
     finalize(game);
   }
   function finalize(game) {
-    var r = game.round;
-    game.remaining = r.outcomes.map(function (o) { return o.pair[1 - o.loserIdx]; });
-    if (r.bye !== null) game.remaining.push(r.bye);
-    game.lastBye = r.bye; r.phase = 'end'; r.submitted = [];
-    game.rounds.push(clone(r));
+    var r = game.round, rem = RC.survivors(r.outcomes, r.bye);
+    r.phase = 'end'; r.submitted = [];
+    if (!rem.length) {   // ตกทั้งคู่ทุกคู่ → เล่นรอบนี้ใหม่ สุ่มจับคู่ใหม่
+      r.void = true; game.remaining = r.order.slice(); game.lastBye = r.fromBye; game.replayNext = true;
+      game.rounds.push(clone(r)); game.totalRounds = game.rounds.length + RC.roundCount(game.remaining.length);
+      log(game, 'decision', 'ทุกคู่ตกรอบทั้งคู่ → ไม่เหลือตัวเลือก รอบนี้เป็นโมฆะ เล่นใหม่ด้วยตัวเลือกเดิม สุ่มจับคู่ใหม่ (ใบแดงที่ใช้ไปแล้วไม่คืน)');
+      return;
+    }
+    game.remaining = rem; game.lastBye = r.bye;
+    game.rounds.push(clone(r)); game.totalRounds = game.rounds.length + RC.roundCount(rem.length);
     if (game.remaining.length === 1) { game.winner = game.remaining[0]; game.status = 'done'; log(game, 'win', '🏆 ผู้ชนะ: ' + names(game)[game.winner]); }
   }
+  function nextRoundName(game) { return RC.nextRoundName(game.rounds.length, game.remaining.length, !!game.replayNext); }
   function removePlayer(game, uid, name) {
     need(game.roster.indexOf(uid) >= 0, 'ไม่อยู่ในรายชื่อ');
     if (game.removed.indexOf(uid) < 0) game.removed.push(uid);
@@ -531,7 +599,7 @@ var Live = (function () {
   }
   return { clean: clean, norm: norm, clone: clone, newGame: newGame, autoGroups: autoGroups, mergeGroups: mergeGroups, addGroup: addGroup,
     finalErrors: finalErrors, active: active, startPlay: startPlay, names: names, startRound: startRound, progress: progress,
-    waitingFor: waitingFor, revealRed: revealRed, closeVote: closeVote, removePlayer: removePlayer };
+    waitingFor: waitingFor, revealRed: revealRed, closeVote: closeVote, removePlayer: removePlayer, docKey: docKey, nextRoundName: nextRoundName };
 })();
 if (typeof module !== 'undefined') module.exports = Live;
 </script>
@@ -547,7 +615,7 @@ function defineLiveTests(RC, Live) {
   function P(n, sugg) { var o = []; for (var i = 0; i < n; i++) o.push({ uid: 'u' + i, name: 'คน ' + (i + 1), suggestion: sugg ? sugg[i] || '' : 'ตัวเลือก ' + (i % 8 + 1) }); return o; }
   function review(players, groups) { var g = Live.newGame('t', 'admin'); g.status = 'review'; g.groups = groups || Live.autoGroups(players); return g; }
   function redAll(game, fn) { return Live.active(game).map(function (u) { return { uid: u, round: game.round.index, target: fn(u) }; }); }
-  function voteAll(game, fn) { return Live.active(game).map(function (u) { var c = {}; game.round.votePairs.forEach(function (pi) { c[pi] = fn(u, pi); }); return { uid: u, round: game.round.index, choices: c }; }); }
+  function voteAll(game, fn) { return Live.active(game).map(function (u) { var c = {}; game.round.votePairs.forEach(function (pi) { c[pi] = fn(u, pi); }); return { uid: u, round: game.round.vno, choices: c }; }); }
   function json(o) { return JSON.parse(JSON.stringify(o)); }   // จำลองการเก็บลงฐานข้อมูล
 
   return [
@@ -596,18 +664,48 @@ function defineLiveTests(RC, Live) {
       eq(r.outcomes[0].cards, [1, 0]); eq(r.placed, 1); eq(priv.spent.sort(), ['u0', 'u7']);
       eq(r.outcomes[0].method, 'red', 'ถึงเกณฑ์ 1 ใบ → ตก');
     }],
-    ['ปิดโหวต: คะแนนมากกว่าตก, เสมอทอยเหรียญ, ไม่นับคนที่ถูกนำออก', function () {
+    ['ปิดโหวต: ไม่เอามากกว่าตก · เสมอ → โหวตใหม่ (เอกสารชุดใหม่) · รอบชิงเสมออีก → ทอยเหรียญ · ไม่นับคนที่ถูกนำออก', function () {
       var ps = P(4, ['a', 'b']), g = review(ps), priv = Live.startPlay(g, ps);
       Live.startRound(g, priv, RC.mulberry32(4));
       Live.revealRed(g, priv, redAll(g, function () { return null; }));
-      eq(g.round.votePairs, [0]);
+      eq(g.round.votePairs, [0]); eq(g.round.vno, 0);
       var v = voteAll(g, function (u) { return u === 'u0' || u === 'u1' ? 'L' : 'R'; });   // 2:2
-      Live.closeVote(json(g), v, function () { return 0.1; });
-      var g2 = json(g); Live.closeVote(g2, v, function () { return 0.1; });
-      ok(g2.rounds[0].outcomes[0].tie, 'ต้องเสมอ'); eq(g2.rounds[0].outcomes[0].loserIdx, 0, 'หัว = ซ้ายตก');
+      Live.closeVote(g, v, function () { throw new Error('ครั้งแรกห้ามทอย'); });
+      eq(g.round.phase, 'vote', 'ต้องโหวตใหม่'); ok(g.round.revote); eq(g.round.vno, 1); eq(g.round.votePairs, [0]); eq(g.status, 'play');
+      eq(Live.waitingFor(g, v).length, 4, 'เอกสารโหวตครั้งแรกไม่นับในการโหวตใหม่');
+      var v2 = voteAll(g, function (u) { return u === 'u0' || u === 'u1' ? 'L' : 'R'; });   // เสมออีก
+      var g2 = json(g); Live.closeVote(g2, v2, function () { return 0.1; });
+      var o = g2.rounds[0].outcomes[0];
+      ok(o.tie, 'รอบชิงเสมอซ้ำต้องทอย'); eq(o.loserIdx, 0, 'หัว = ซ้ายตก'); eq(o.voteHistory, [[2, 2], [2, 2]]); eq(g2.status, 'done');
       Live.removePlayer(g, 'u3', 'x');   // เหลือ 2:1 → ซ้ายตก ไม่ต้องทอย
-      Live.closeVote(g, v, function () { throw new Error('ไม่ควรทอย'); });
+      Live.closeVote(g, v2, function () { throw new Error('ไม่ควรทอย'); });
       eq(g.rounds[0].outcomes[0].votes, [2, 1]); eq(g.status, 'done');
+    }],
+    ['คนที่ใช้ใบแดงแล้ว (แม้ใช้กับคู่นั้น) ยังต้องโหวต', function () {
+      var ps = P(8, ['a', 'b', 'c', 'd']), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(8)); eq(g.round.threshold, 2);
+      var A = g.round.pairs[0].l;
+      Live.revealRed(g, priv, redAll(g, function (u) { return u === 'u0' ? A : null; }));   // 1 ใบ < เกณฑ์ 2
+      eq(priv.spent, ['u0']); eq(g.round.phase, 'vote');
+      ok(Live.waitingFor(g, []).indexOf('u0') >= 0, 'u0 ต้องอยู่ในรายชื่อที่ต้องโหวต');
+      var v = voteAll(g, function () { return 'L'; }).filter(function (d) { return d.uid !== 'u0'; });
+      throws(function () { Live.closeVote(g, v, Math.random); }, 'ขาด u0 ต้องปิดโหวตไม่ได้');
+    }],
+    ['ตกทั้งคู่ทุกคู่ → รอบโมฆะ เล่นใหม่ สุ่มจับคู่ใหม่ ใบแดงไม่คืน', function () {
+      var ps = P(8, ['a', 'b', 'c', 'd']), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(9));
+      var A = g.round.pairs[0].l;
+      Live.revealRed(g, priv, redAll(g, function (u) { return u === 'u0' ? A : null; }));
+      var half = function (u) { return +u.slice(1) < 4 ? 'L' : 'R'; };
+      Live.closeVote(g, voteAll(g, half), Math.random); eq(g.round.votePairs, [0, 1]);
+      Live.closeVote(g, voteAll(g, half), function () { throw new Error('ไม่ใช่รอบชิง ห้ามทอย'); });
+      var r = g.rounds[0];
+      ok(r.void, 'ต้องเป็นโมฆะ'); ok(r.outcomes.every(function (o) { return o.bothOut; }));
+      eq(g.remaining.slice().sort(), r.order.slice().sort()); eq(g.status, 'play');
+      ok(Live.nextRoundName(g).indexOf('เล่นใหม่') >= 0);
+      g = json(g); Live.startRound(g, priv, RC.mulberry32(10));
+      eq(g.round.index, 1); eq(g.round.vno, 10); ok(g.round.replay); eq(g.round.optionsInRound, 4);
+      eq(g.round.cardsLeft, 7, 'ใบของ u0 ไม่คืน'); eq(g.round.threshold, 1);
     }],
     ['ใบแดงใช้ได้ครั้งเดียว: รอบถัดไปเกณฑ์คิดจากใบที่เหลือ และใบซ้ำไม่ถูกนับ', function () {
       var ps = P(12, ['a', 'b', 'c', 'd']), g = review(ps), priv = Live.startPlay(g, ps);
@@ -754,17 +852,62 @@ function defineTests(RC) {
       throws(function () { RC.submitRed(g, 3, r2.order[0]); }, 'คน 3 ต้องวางไม่ได้');
       throws(function () { RC.submitRed(g, 0, r2.order[0]); }, 'คนไม่มีใบต้องวางไม่ได้');
     }],
-    ['โหวตเสมอ → ทอยเหรียญ หัว=ตัดซ้าย ก้อย=ตัดขวา', function () {
+    ['โหวตเสมอ → ทุกคน (รวมคนที่ใช้ใบแดง) โหวตใหม่เฉพาะคู่ที่เสมอ', function () {
+      var g = setup(8, 2), r = RC.current(g), A = r.pairs[0][0];
+      place(g, [[0, A]]);                                   // 1 ใบ < เกณฑ์ 2 → คน 0 ใช้ใบแล้ว
+      voteAll(g, function (pi, id) { return pi === 0 ? (id < 4 ? 'L' : 'R') : 'L'; });   // คู่ 1 เสมอ 4:4, คู่ 2 ไม่เอาซ้าย 8:0
+      RC.closeVoting(g, function () { throw new Error('ครั้งแรกห้ามทอย'); });
+      eq(g.phase, 'vote'); ok(r.revote); eq(r.votePairs, [0], 'โหวตใหม่เฉพาะคู่ที่เสมอ');
+      ok(r.outcomes[1].decided && r.outcomes[1].loserIdx === 0, 'คู่ 2 มีผลแล้ว');
+      eq(RC.pendingVoters(g).length, 8, 'ทุกคนต้องโหวตใหม่ รวมคน 0');
+      ok(g.log.some(function (l) { return l.text.indexOf('โหวตใหม่') >= 0; }));
+      voteAll(g, function (pi, id) { return id < 5 ? 'L' : 'R'; });   // 5:3
+      RC.closeVoting(g, function () { throw new Error('ไม่ควรทอย'); });
+      var o = r.outcomes[0];
+      eq(o.voteHistory, [[4, 4], [5, 3]]); eq(o.pair[o.loserIdx], A); eq(o.method, 'vote'); ok(!o.tie);
+      ok(RC.reasonText(o, g.names).indexOf('โหวตใหม่ 5 : 3') >= 0); eq(g.phase, 'roundEnd');
+      eq(RC.decideVote([3, 3], { revote: false }), { result: 'revote' });
+      eq(RC.decideVote([5, 3], { revote: false }).loserIdx, 0);
+      eq(RC.decideVote([3, 3], { revote: true, final: false }), { result: 'bothOut' });
+      eq(RC.decideVote([3, 3], { revote: true, final: true, coin: function () { return 'T'; } }), { result: 'lose', loserIdx: 1, coin: 'T' });
+    }],
+    ['โหวตใหม่ยังเสมอ (ไม่ใช่รอบชิง) → ตกรอบทั้งคู่', function () {
+      var g = setup(4, 1), r = RC.current(g); place(g, []);
+      var win = r.pairs[1][1];
+      voteAll(g, function (pi, id) { return pi === 0 ? (id < 2 ? 'L' : 'R') : 'L'; }); RC.closeVoting(g, Math.random);
+      voteAll(g, function (pi, id) { return id < 2 ? 'L' : 'R'; });
+      RC.closeVoting(g, function () { throw new Error('ห้ามทอย'); });
+      var o = r.outcomes[0];
+      ok(o.bothOut && o.decided); eq(o.method, 'both-out'); eq(o.loserIdx, null);
+      ok(RC.reasonText(o, g.names).indexOf('ตกรอบทั้งคู่') >= 0);
+      eq(g.remaining, [win]); eq(g.phase, 'done', 'เหลือตัวเดียว = ผู้ชนะ'); eq(g.winner, win);
+    }],
+    ['รอบชิง (เหลือ 2): โหวตใหม่ยังเสมอ → ทอยเหรียญ หัว=ซ้ายตก ก้อย=ขวาตก', function () {
       [[0.1, 0], [0.9, 1]].forEach(function (c) {
-        var g = setup(4, 1), r = RC.current(g);
-        place(g, []);
-        voteAll(g, function (pi, id) { return id < 2 ? 'L' : 'R'; }); // 2:2 ทุกคู่
-        RC.closeVoting(g, constRng(c[0]));
-        r.outcomes.forEach(function (o) { ok(o.tie, 'ต้องเสมอ'); eq(o.loserIdx, c[1]); eq(o.coin, c[1] ? 'T' : 'H'); });
-        ok(g.log.some(function (l) { return l.text.indexOf('โหวตเสมอ') >= 0; }), 'ต้องมีบันทึกการทอย');
+        var cfg = RC.defaultConfig(); cfg.optionCount = 2; cfg.voters = 2;
+        var g = RC.createGame(cfg); RC.startRound(g, RC.mulberry32(1)); var r = RC.current(g);
+        eq(r.name, 'รอบชิง'); place(g, []);
+        voteAll(g, function (pi, id) { return id ? 'R' : 'L'; }); RC.closeVoting(g, Math.random); ok(r.revote);
+        voteAll(g, function (pi, id) { return id ? 'R' : 'L'; }); RC.closeVoting(g, constRng(c[0]));
+        var o = r.outcomes[0]; ok(o.tie); eq(o.loserIdx, c[1]); eq(o.coin, c[1] ? 'T' : 'H'); ok(!o.bothOut);
+        eq(g.winner, o.pair[1 - c[1]]);
       });
-      eq(RC.decideVote([3, 3], function () { return 'H'; }), { loserIdx: 0, tie: true, coin: 'H' });
-      eq(RC.decideVote([5, 3], function () { throw new Error('ไม่ควรทอย'); }).loserIdx, 0);
+    }],
+    ['ตกทั้งคู่ทุกคู่ (ไม่มีบาย) → รอบโมฆะ เล่นใหม่ สุ่มจับคู่ใหม่ ใบแดงไม่คืน', function () {
+      var g = setup(8, 2), r = RC.current(g), A = r.pairs[0][0];
+      place(g, [[0, A]]);
+      for (var k = 0; k < 2; k++) { voteAll(g, function (pi, id) { return id < 4 ? 'L' : 'R'; }); RC.closeVoting(g, function () { throw new Error('ห้ามทอย'); }); }
+      ok(r.void); eq(g.phase, 'roundEnd'); eq(g.remaining.slice().sort(), r.order.slice().sort());
+      RC.startRound(g, RC.mulberry32(5)); var r2 = RC.current(g);
+      ok(r2.replay); ok(r2.name.indexOf('เล่นใหม่') >= 0); eq([r2.optionsInRound, r2.cardsLeft, r2.threshold], [4, 7, 1]);
+      ok(r2.eligible.indexOf(0) < 0, 'คน 0 ใช้ใบแล้ว ไม่ได้คืน');
+    }],
+    ['3 ตัวเลือก: คู่ตกทั้งคู่ → ตัวที่ได้บายชนะ', function () {
+      var c = RC.defaultConfig(); c.optionCount = 3; c.voters = 4;
+      var g = RC.createGame(c); RC.startRound(g, RC.mulberry32(5)); var r = RC.current(g);
+      place(g, []);
+      for (var k = 0; k < 2; k++) { voteAll(g, function (pi, id) { return id < 2 ? 'L' : 'R'; }); RC.closeVoting(g, Math.random); }
+      ok(r.outcomes[0].bothOut); eq(g.phase, 'done'); eq(g.winner, r.bye);
     }],
     ['ห้ามงดออกเสียง / วางใบแดงผิดกติกาไม่ได้', function () {
       var g = setup(4, 1), r = RC.current(g);
@@ -805,7 +948,7 @@ function defineTests(RC) {
       ok(r.bye !== null); ok(r.order.indexOf(r.bye) < 0, 'บายต้องไม่อยู่ในรายการแบ่งครึ่ง');
       throws(function () { RC.submitRed(g, 0, r.bye); }, 'ต้องวางใส่บายไม่ได้');
       RC.autoRedAll(g, RC.mulberry32(1)); RC.revealRed(g);
-      if (g.phase === 'vote') { RC.autoVoteAll(g, RC.mulberry32(2)); RC.closeVoting(g, RC.mulberry32(3)); }
+      var vr = RC.mulberry32(2); while (g.phase === 'vote') { RC.autoVoteAll(g, vr); RC.closeVoting(g, vr); }
       eq(g.remaining.length, 3); ok(g.remaining.indexOf(r.bye) >= 0, 'บายต้องผ่าน');
     }],
     ['รอบถัดไป อันที่ได้บายต้องอยู่คู่ที่ 1 และไม่ได้บายซ้ำ', function () {
@@ -825,7 +968,7 @@ function defineTests(RC) {
       var c = RC.defaultConfig(); c.optionCount = 3; c.voters = 4;   // รอบ 1 ⌊4÷3⌋=1, รอบ 2 ⌊4÷2⌋=2
       var g = RC.createGame(c); RC.startRound(g, RC.mulberry32(5)); var r = RC.current(g), bye = r.bye;
       RC.pendingRed(g).forEach(function (id) { RC.submitRed(g, id, null); }); RC.revealRed(g);
-      RC.autoVoteAll(g, RC.mulberry32(6)); RC.closeVoting(g, RC.mulberry32(7));
+      voteAll(g, function () { return 'L'; }); RC.closeVoting(g, Math.random);
       RC.startRound(g, RC.mulberry32(8)); var r2 = RC.current(g);
       eq(r2.pairs.length, 1); ok(r2.pairs[0].indexOf(bye) >= 0); eq(r2.bye, null);
       RC.submitRed(g, 0, bye); RC.submitRed(g, 1, bye); RC.submitRed(g, 2, null); RC.submitRed(g, 3, null); RC.revealRed(g);
@@ -835,13 +978,31 @@ function defineTests(RC) {
     ['ต้องมีผู้ชนะ 1 อันเสมอ (สุ่ม 3,000 เกม หลายค่าตั้ง)', function () {
       var rng = RC.mulberry32(2026);
       for (var k = 0; k < 3000; k++) {
-        var n = 2 + (k % 7), R = RC.roundCount(n), v = 1 + Math.floor(rng() * 30), c = RC.defaultConfig();
+        var n = 2 + (k % 7), v = 1 + Math.floor(rng() * 30), c = RC.defaultConfig();
         c.optionCount = n; c.voters = v;
         c.names = range(0, n).map(function (i) { return 'o' + i; });
-        var g = RC.playToEnd(RC.createGame(c, { log: false }), rng);
+        var g = RC.playToEnd(RC.createGame(c, { log: false }), rng), prev = null, num = function (a, b) { return a - b; };
         ok(g.phase === 'done' && g.remaining.length === 1 && g.winner === g.remaining[0], 'ต้องเหลือ 1');
-        eq(g.rounds.length, R, 'จำนวนรอบ');
-        var size = n; g.rounds.forEach(function (r) { eq(r.optionsInRound, size); eq(r.threshold, Math.floor(r.cardsLeft / size), 'สูตรเกณฑ์'); eq(r.redClosed, r.threshold === 0); if (r.redClosed) eq(r.placed, 0); eq(r.pairs.length, Math.floor(size / 2)); eq(r.bye !== null, size % 2 === 1); size = Math.ceil(size / 2); ok(r.outcomes.every(function (o) { return o.decided; })); });
+        eq(g.rounds[0].optionsInRound, n); ok(!g.rounds[g.rounds.length - 1].void, 'รอบสุดท้ายต้องไม่เป็นโมฆะ');
+        g.rounds.forEach(function (r) {
+          var size = r.optionsInRound;
+          eq(r.threshold, Math.floor(r.cardsLeft / size), 'สูตรเกณฑ์'); eq(r.redClosed, r.threshold === 0); if (r.redClosed) eq(r.placed, 0);
+          eq(r.pairs.length, Math.floor(size / 2)); eq(r.bye !== null, size % 2 === 1);
+          ok(r.outcomes.every(function (o) { return o.decided; }));
+          r.outcomes.forEach(function (o) {
+            var h = o.voteHistory;
+            if (o.bothOut) { ok(size > 2, 'รอบชิงห้ามตกทั้งคู่'); eq(h.length, 2); ok(h[0][0] === h[0][1] && h[1][0] === h[1][1]); }
+            if (o.tie) { eq(size, 2, 'ทอยเหรียญเฉพาะรอบชิง'); eq(h.length, 2); }
+            if (h.length === 2) ok(h[0][0] === h[0][1], 'โหวตใหม่เฉพาะเมื่อเสมอ');
+            h.forEach(function (t) { eq(t[0] + t[1], v, 'ทุกคนโหวตทุกครั้ง'); });
+          });
+          eq(r.void, RC.survivors(r.outcomes, r.bye).length === 0);
+          if (prev) {
+            var exp = prev.void ? prev.order.slice() : RC.survivors(prev.outcomes, prev.bye);
+            eq(r.order.concat(r.bye === null ? [] : [r.bye]).sort(num), exp.sort(num), 'ตัวเลือกรอบถัดไป'); eq(r.replay, prev.void);
+          }
+          prev = r;
+        });
         var used = g.rounds.reduce(function (s, r) { return s + r.placed; }, 0);
         eq(g.voters.reduce(function (s, x) { return s + x.used; }, 0), used, 'บัญชีใบแดง');
         ok(g.voters.every(function (x) { return x.cards >= 0 && x.used <= 1 && x.cards + x.used === 1; }), 'ใบแดงต้องมี 1 ใบ ใช้ได้ครั้งเดียว');
@@ -849,7 +1010,7 @@ function defineTests(RC) {
     }],
     ['จำลองหลายเกม: ผลรวมชนะ = จำนวนเกม', function () {
       var s = RC.simulateMany(RC.defaultConfig(), 300, RC.mulberry32(1));
-      eq(s.wins.reduce(function (a, b) { return a + b; }, 0), 300); eq(s.placed.length, 3);
+      eq(s.wins.reduce(function (a, b) { return a + b; }, 0), 300); eq(s.reached[0], 300); ok(s.reached.length >= 3);
       ok(s.holders.every(function (x, i) { return x >= s.placed[i]; }));
       ok(s.placed.reduce(function (a, b) { return a + b; }, 0) <= 300 * 16, 'รวมทั้งเกมวางได้ไม่เกินจำนวนคน');
     }],
@@ -990,12 +1151,12 @@ function demoBackend(asName) {
 
   /** ติดตามเอกสารใบแดง/โหวตของตัวเองในรอบปัจจุบัน */
   function watchOwn() {
-    var r = S.game && S.game.round, key = r ? r.index : null;
+    var r = S.game && S.game.round, key = r ? r.index + ':' + r.vno : null;
     if (key === S.ownKey) return;
     S.ownUnsubs.forEach(function (u) { u(); }); S.ownUnsubs = []; S.ownKey = key; S.myRed = undefined; S.myVote = undefined;
     if (key === null) return;
-    S.ownUnsubs.push(S.be.watchDoc(path('red/' + key + '_' + S.uid), function (d) { S.myRed = d; autoActions(); schedule(); }));
-    S.ownUnsubs.push(S.be.watchDoc(path('votes/' + key + '_' + S.uid), function (d) { S.myVote = d; schedule(); }));
+    S.ownUnsubs.push(S.be.watchDoc(path('red/' + r.index + '_' + S.uid), function (d) { S.myRed = d; autoActions(); schedule(); }));
+    S.ownUnsubs.push(S.be.watchDoc(path('votes/' + r.vno + '_' + S.uid), function (d) { S.myVote = d; schedule(); }));
   }
   /** ใบแดงของฉันใช้ไปแล้วหรือยัง (ดูจากเอกสารของตัวเองในรอบที่จบแล้ว) */
   async function checkPastUsed() {
@@ -1027,7 +1188,7 @@ function demoBackend(asName) {
     var g = S.game; if (!isAdmin() || !g || g.status !== 'play' || !g.round) return;
     var r = g.round, docs = r.phase === 'red' ? S.red : r.phase === 'vote' ? S.votes : null; if (!docs) return;
     var sub = Live.progress(g, docs);
-    if (JSON.stringify(sub) !== JSON.stringify(r.submitted || [])) saveGame(function (x) { if (x.round && x.round.index === r.index && x.round.phase === r.phase) x.round.submitted = sub; }, true);
+    if (JSON.stringify(sub) !== JSON.stringify(r.submitted || [])) saveGame(function (x) { if (x.round && x.round.index === r.index && x.round.phase === r.phase && x.round.vno === r.vno) x.round.submitted = sub; }, true);
   }
 
   async function saveGame(mut, quiet) {
@@ -1077,7 +1238,8 @@ function demoBackend(asName) {
       '<li>ทุกรอบสุ่มจับคู่ 1-1 (จำนวนคี่: สุ่ม 1 ตัวได้บาย รอบหน้าต้องอยู่คู่ที่ 1)</li>' +
       '<li><b>ขั้น 1 ใบแดง</b> (ลับ เปิดพร้อมกัน): ทุกคนมีใบแดง 1 ใบ ใช้ได้ครั้งเดียวทั้งเกม เลือกว่าจะใช้หรือไม่ ถ้าใช้ เลือกตัวเลือกที่จะวาง</li>' +
       '<li>เกณฑ์ = ใบแดงที่เหลือ ÷ จำนวนตัวเลือกในรอบนั้น ปัดเศษทิ้ง (ได้ 0 = ปิดใบแดงรอบนั้น) · ถึงเกณฑ์อันเดียว: อันนั้นตก · ถึงทั้งคู่: ได้ใบมากกว่าตก ถ้าเท่ากันไปโหวต</li>' +
-      '<li><b>ขั้น 2 โหวต</b> (ทุกคนต้องโหวต): คู่ที่ยังไม่มีผล เลือก 1 ตัวที่ไม่เอา คะแนนมากกว่าตกรอบ เสมอทอยเหรียญ</li>' +
+      '<li><b>ขั้น 2 โหวต: ไม่เอาร้านไหน?</b> ทุกคนต้องโหวต รวมคนที่ใช้ใบแดงไปแล้ว (แม้จะใช้กับคู่นั้น) · คู่ที่ยังไม่มีผล เลือก 1 ร้านที่ไม่เอา · ร้านที่ถูกไม่เอามากกว่าตกรอบ</li>' +
+      '<li><b>โหวตเสมอ</b> → ทุกคนโหวตใหม่เฉพาะคู่นั้น · ถ้ายังเสมออีก: รอบชิงทอยเหรียญ / รอบอื่นตกรอบทั้งคู่ · ถ้าตกทั้งคู่ทุกคู่จนไม่เหลือใคร เล่นรอบนั้นใหม่ สุ่มจับคู่ใหม่</li>' +
       '<li>ทุกคนเห็นแค่ยอดรวม ไม่เห็นว่าใครวางใบหรือโหวตอะไร</li></ol><p style="margin-bottom:0"><a href="simulator.html">ลองตัวจำลองกติกา (เล่นคนเดียว สุ่มด้วยหัวก้อย) →</a></p></section>';
   }
 
@@ -1130,7 +1292,7 @@ function demoBackend(asName) {
   function statusHtml() {
     var g = S.game, r = g.round, h = '<section class="panel"><div class="status">';
     h += '<span class="pill">' + (r ? esc(r.name) : 'รอเริ่มรอบ 1') + '</span>';
-    if (r) h += '<span class="pill">' + PH[r.phase] + '</span><span class="pill red">' + (r.redClosed ? '🔒 ปิดใบแดง' : 'เกณฑ์ตัด ' + r.threshold + ' ใบ') + ' = ⌊ใบแดงที่เหลือ ' + r.cardsLeft + ' ÷ ' + r.optionsInRound + ' ตัวเลือก⌋</span>';
+    if (r) h += '<span class="pill">' + PH[r.phase] + (r.phase === 'vote' && r.revote ? ' (โหวตใหม่)' : '') + '</span><span class="pill red">' + (r.redClosed ? '🔒 ปิดใบแดง' : 'เกณฑ์ตัด ' + r.threshold + ' ใบ') + ' = ⌊ใบแดงที่เหลือ ' + r.cardsLeft + ' ÷ ' + r.optionsInRound + ' ตัวเลือก⌋</span>';
     h += '<span class="pill green">เหลือ ' + g.remaining.length + ' ตัวเลือก</span><span class="pill gold">คนโหวต ' + Live.active(g).length + ' คน</span></div></section>';
     return h;
   }
@@ -1140,7 +1302,7 @@ function demoBackend(asName) {
     var m = me(), head = '<div class="row" style="justify-content:space-between"><b>' + esc(m ? m.name : '') + '</b><span class="small muted">' + (S.usedKey === g.rounds.length ? (hasCard() ? '🟥 ยังมีใบแดง' : 'ใบแดงใช้แล้ว') : '') + '</span></div>';
     var h = '<section class="panel me">' + head;
     if (!r || r.phase === 'end') return h + '<p class="muted">รอกรรมการเริ่ม' + (r ? 'รอบถัดไป' : 'รอบแรก') + '</p></section>';
-    var key = r.index + r.phase; if (S.draftKey !== key) { S.draftKey = key; S.draft = { use: undefined, target: undefined, choices: {} }; }
+    var key = r.index + r.phase + r.vno; if (S.draftKey !== key) { S.draftKey = key; S.draft = { use: undefined, target: undefined, choices: {} }; }
     var d = S.draft;
     if (r.phase === 'red') {
       if (S.myRed === undefined || S.usedKey !== g.rounds.length) return h + '<p class="muted">กำลังโหลด…</p></section>';
@@ -1162,11 +1324,11 @@ function demoBackend(asName) {
     }
     // vote
     if (S.myVote === undefined) return h + '<p class="muted">กำลังโหลด…</p></section>';
-    if (S.myVote) return h + '<div class="step"><b>ขั้น 2: โหวต — ส่งแล้ว ✓</b><br><span class="small">' + r.votePairs.map(function (pi) { var p = r.pairs[pi], c = S.myVote.choices[pi]; return 'ไม่เอา ' + esc(optName(c === 'L' ? p.l : p.r)); }).join(' · ') + '</span></div></section>';
-    h += '<div class="step"><b>ขั้น 2: โหวต</b><br><span class="small muted">ทุกคนต้องโหวต · แต่ละคู่เลือก 1 ตัวที่ไม่เอา · คะแนนมากกว่าตกรอบ</span></div>';
+    if (S.myVote) return h + '<div class="step"><b>ขั้น 2: ' + (r.revote ? 'โหวตใหม่' : 'โหวต') + ' — ส่งแล้ว ✓</b><br><span class="small">' + r.votePairs.map(function (pi) { var p = r.pairs[pi], c = S.myVote.choices[pi]; return 'ไม่เอา ' + esc(optName(c === 'L' ? p.l : p.r)); }).join(' · ') + '</span></div></section>';
+    h += '<div class="step"><b>ขั้น 2: ' + (r.revote ? 'โหวตใหม่ (คู่ที่เสมอ)' : 'โหวต') + ' — ไม่เอาร้านไหน?</b><br><span class="small muted">ทุกคนต้องโหวต รวมคนที่ใช้ใบแดงแล้ว · แต่ละคู่เลือก 1 ร้านที่ไม่เอา · ร้านที่ถูกไม่เอามากกว่าตกรอบ' + (r.revote ? ' · ถ้าเสมออีก: ' + (r.optionsInRound === 2 ? 'ทอยเหรียญ' : 'ตกรอบทั้งคู่') : '') + '</span></div>';
     r.votePairs.forEach(function (pi) {
       var p = r.pairs[pi], c = d.choices[pi], o = r.outcomes[pi];
-      h += '<div class="small">คู่ ' + (pi + 1) + (o.voteKind === 'tiebreak' ? ' <span class="pill red">ใบแดงถึงเกณฑ์ทั้งคู่และเท่ากัน</span>' : '') + '</div>';
+      h += '<div class="small">คู่ ' + (pi + 1) + ': <b>ไม่เอาร้านไหน?</b>' + (o.voteKind === 'tiebreak' ? ' <span class="pill red">ใบแดงถึงเกณฑ์ทั้งคู่และเท่ากัน</span>' : '') + (o.voteHistory && o.voteHistory.length ? ' <span class="pill gold">ครั้งก่อนเสมอ ' + o.voteHistory[0][0] + ' : ' + o.voteHistory[0][1] + '</span>' : '') + '</div>';
       h += '<div class="seg"><button data-act="choose" data-pi="' + pi + '" data-v="L" class="' + (c === 'L' ? 'on' : '') + '">ไม่เอา ' + esc(optName(p.l)) + '</button><button data-act="choose" data-pi="' + pi + '" data-v="R" class="' + (c === 'R' ? 'on' : '') + '">ไม่เอา ' + esc(optName(p.r)) + '</button></div>';
     });
     var full = r.votePairs.every(function (pi) { return d.choices[pi]; });
@@ -1175,16 +1337,16 @@ function demoBackend(asName) {
   function progressHtml() {
     var g = S.game, r = g.round; if (!r || r.phase === 'end') return '';
     var a = Live.active(g), sub = r.submitted || [];
-    return '<section class="panel"><h2>' + (r.phase === 'red' ? 'ส่งขั้นใบแดงแล้ว' : 'โหวตแล้ว') + ' <span class="pill">' + sub.length + '/' + a.length + '</span></h2><div class="people">' +
+    return '<section class="panel"><h2>' + (r.phase === 'red' ? 'ส่งขั้นใบแดงแล้ว' : r.revote ? 'โหวตใหม่แล้ว' : 'โหวตแล้ว') + ' <span class="pill">' + sub.length + '/' + a.length + '</span></h2><div class="people">' +
       a.map(function (u) { var done = sub.indexOf(u) >= 0; return '<span class="person ' + (done ? 'ok' : 'wait') + '">' + (done ? '✓ ' : '… ') + esc(nameOf(u)) + '</span>'; }).join('') +
       '</div>' + (r.phase === 'red' ? '<p class="small muted" style="margin-bottom:0">ทุกคนต้องส่งขั้นนี้ (รวมคนที่เลือกไม่ใช้) จึงไม่มีใครรู้ว่าใครใช้ใบแดง</p>' : '') + '</section>';
   }
   function adminHtml() {
     if (!isAdmin()) return '';
     var g = S.game, r = g.round, h = '<section class="panel admin"><h2>กรรมการ</h2><div class="row">';
-    if (!r || r.phase === 'end') h += '<button class="btn primary" data-act="startRound"' + dis() + '>เริ่ม' + esc(RC.roundName(g.rounds.length, g.totalRounds)) + ' (สุ่มจับคู่)</button>';
+    if (!r || r.phase === 'end') h += '<button class="btn primary" data-act="startRound"' + dis() + '>เริ่ม' + esc(Live.nextRoundName(g)) + ' (สุ่มจับคู่)</button>';
     else if (r.phase === 'red') { var w = Live.waitingFor(g, S.red); h += '<button class="btn red" data-act="reveal"' + (w.length ? ' disabled' : '') + dis() + '>เปิดใบแดงพร้อมกัน (' + (Live.active(g).length - w.length) + '/' + Live.active(g).length + ')</button>'; }
-    else { var wv = Live.waitingFor(g, S.votes); h += '<button class="btn primary" data-act="closeVote"' + (wv.length ? ' disabled' : '') + dis() + '>ปิดโหวตและตัดสิน (' + (Live.active(g).length - wv.length) + '/' + Live.active(g).length + ')</button>'; }
+    else { var wv = Live.waitingFor(g, S.votes); h += '<button class="btn primary" data-act="closeVote"' + (wv.length ? ' disabled' : '') + dis() + '>' + (r.revote ? 'ปิดโหวตใหม่และตัดสิน' : 'ปิดโหวตและตัดสิน') + ' (' + (Live.active(g).length - wv.length) + '/' + Live.active(g).length + ')</button>'; }
     h += '</div>';
     if (!S.priv) h += '<p class="err">ยังโหลดข้อมูลกรรมการไม่เสร็จ</p>';
     var a = Live.active(g);
@@ -1195,37 +1357,48 @@ function demoBackend(asName) {
   function pairsHtml(r) {
     var nm = Live.names(S.game);
     var h = r.pairs.map(function (p, pi) {
-      var o = r.outcomes && r.outcomes[pi], cls = function (i) { return o && o.decided ? (o.loserIdx === i ? 'lose' : 'win') : ''; };
+      var o = r.outcomes && r.outcomes[pi], cls = function (i) { return o && o.decided ? (o.bothOut || o.loserIdx === i ? 'lose' : 'win') : ''; };
       var x = '<div class="pair"><div class="small muted">คู่ ' + (pi + 1) + '</div><div class="vs"><div class="opt ' + cls(0) + '">' + esc(nm[p.l]) + '</div><span class="muted">vs</span><div class="opt ' + cls(1) + '">' + esc(nm[p.r]) + '</div></div>';
       if (!o) x += '<div class="why muted">ใบแดงซ่อนอยู่จนกว่าทุกคนจะส่ง · เกณฑ์ ' + r.threshold + '</div>';
       else {
         x += '<div class="nums"><span>ใบแดง</span><span>' + o.cards[0] + '</span><span>' + o.cards[1] + '</span><span>เกณฑ์</span><span>' + (o.redClosed ? 'ปิด' : o.threshold) + '</span><span>' + (o.redClosed ? 'ปิด' : o.threshold) + '</span>';
-        if (o.votes) x += '<span>โหวตไม่เอา</span><span>' + o.votes[0] + '</span><span>' + o.votes[1] + '</span>';
-        x += '</div><div class="why">' + (o.decided ? '❌ <b>' + esc(nm[o.pair[o.loserIdx]]) + '</b> ตกรอบ — ' + esc(RC.reasonText(o, nm)) : (o.redClosed ? '🔒 ปิดใบแดง → รอโหวต' : o.voteKind === 'tiebreak' ? '⚖️ ถึงเกณฑ์ทั้งคู่และเท่ากัน → รอโหวต' : '🗳️ ไม่ถึงเกณฑ์ → รอโหวต')) + '</div>';
+        var hist = o.voteHistory && o.voteHistory.length ? o.voteHistory : (o.votes ? [o.votes] : []);
+        hist.forEach(function (t, k) { x += '<span>' + (k ? 'โหวตใหม่' : 'โหวตไม่เอา') + '</span><span>' + t[0] + '</span><span>' + t[1] + '</span>'; });
+        x += '</div><div class="why">' + (o.decided ? '❌ <b>' + esc(RC.loserText(o, nm)) + '</b> ตกรอบ — ' + esc(RC.reasonText(o, nm))
+          : hist.length ? '⚖️ โหวตไม่เอาเสมอ → ทุกคนโหวตใหม่ (ถ้าเสมออีก: ' + (r.optionsInRound === 2 ? 'ทอยเหรียญ' : 'ตกรอบทั้งคู่') + ')'
+          : (o.redClosed ? '🔒 ปิดใบแดง → รอโหวต' : o.voteKind === 'tiebreak' ? '⚖️ ถึงเกณฑ์ทั้งคู่และเท่ากัน → รอโหวต' : '🗳️ ไม่ถึงเกณฑ์ → รอโหวต')) + '</div>';
       }
       return x + '</div>';
     }).join('');
     if (r.bye !== null) h += '<div class="pair"><div class="small muted">บาย</div><div class="vs"><div class="opt win">' + esc(nm[r.bye]) + '</div><span class="muted">—</span><div class="opt muted">ไม่มีคู่</div></div><div class="why">🎟️ ได้บาย ผ่านรอบนี้ · รอบหน้าอยู่คู่ที่ 1</div></div>';
+    if (r.void) h += '<div class="err">ทุกคู่ตกรอบทั้งคู่ → รอบนี้เป็นโมฆะ เล่นใหม่ด้วยตัวเลือกเดิม สุ่มจับคู่ใหม่</div>';
     return '<section class="panel"><h2>ผลแต่ละคู่ · ' + esc(r.name) + '</h2><div class="pairs">' + h + '</div></section>';
   }
+  var TAG = { red: 'ใบแดง', 'red-both': 'ใบแดง', 'tiebreak-vote': 'โหวตตัดสิน', vote: 'โหวต', 'both-out': 'ตกทั้งคู่' };
   function bracketHtml() {
-    var g = S.game, nm = Live.names(g), sizes = RC.roundSizes(g.options.length), h = '';
-    for (var ri = 0; ri < g.totalRounds; ri++) {
-      var r = g.rounds[ri] || (g.round && g.round.index === ri ? g.round : null), size = sizes[ri];
-      h += '<div class="bcol"><h3>' + esc(RC.roundName(ri, g.totalRounds)) + '</h3>';
-      if (!r) { for (var k = 0; k < Math.floor(size / 2); k++) h += '<div class="bm tbd"><div>รอจับคู่</div><div>&nbsp;</div></div>'; if (size % 2) h += '<div class="bm tbd"><div>บาย</div></div>'; }
-      else {
-        r.pairs.forEach(function (p, pi) {
-          var o = r.outcomes && r.outcomes[pi];
-          h += '<div class="bm">' + [p.l, p.r].map(function (id, i) {
-            var c = o && o.decided ? (o.loserIdx === i ? 'l' : 'w') : '';
-            var tag = o && o.decided && o.loserIdx === i ? '<span class="tag">' + ({ red: 'ใบแดง', 'red-both': 'ใบแดง', 'tiebreak-vote': 'โหวตตัดสิน', vote: 'โหวต' })[o.method] + (o.tie ? '+เหรียญ' : '') + '</span>' : '';
-            return '<div class="' + c + '"><span>' + esc(nm[id]) + '</span>' + tag + '</div>';
-          }).join('') + '</div>';
-        });
-        if (r.bye !== null) h += '<div class="bm"><div class="w"><span>' + esc(nm[r.bye]) + '</span><span class="tag" style="color:var(--gold)">บาย</span></div></div>';
-      }
+    var g = S.game, nm = Live.names(g), h = '', cols = g.rounds.slice();
+    if (g.round && g.round.phase !== 'end') cols.push(g.round);
+    cols.forEach(function (r) {
+      h += '<div class="bcol"><h3>' + esc(r.name) + (r.void ? ' (โมฆะ)' : '') + '</h3>';
+      r.pairs.forEach(function (p, pi) {
+        var o = r.outcomes && r.outcomes[pi];
+        h += '<div class="bm">' + [p.l, p.r].map(function (id, i) {
+          var lost = o && o.decided && (o.bothOut || o.loserIdx === i);
+          var tag = lost ? '<span class="tag">' + TAG[o.method] + (o.tie ? '+เหรียญ' : '') + '</span>' : '';
+          return '<div class="' + (o && o.decided ? (lost ? 'l' : 'w') : '') + '"><span>' + esc(nm[id]) + '</span>' + tag + '</div>';
+        }).join('') + '</div>';
+      });
+      if (r.bye !== null) h += '<div class="bm"><div class="w"><span>' + esc(nm[r.bye]) + '</span><span class="tag" style="color:var(--gold)">บาย</span></div></div>';
       h += '</div>';
+    });
+    if (g.status === 'play') {   // รอบที่ยังไม่ถึง (ประมาณจากกรณีไม่มีคู่ไหนตกทั้งคู่)
+      var live = g.round && g.round.phase !== 'end', n = live ? Math.ceil(g.round.optionsInRound / 2) : g.remaining.length, idx = cols.length;
+      RC.roundSizes(n).forEach(function (size, k) {
+        h += '<div class="bcol"><h3>' + esc(!live && k === 0 ? Live.nextRoundName(g) : RC.roundLabel(idx + k, size)) + '</h3>';
+        for (var j = 0; j < Math.floor(size / 2); j++) h += '<div class="bm tbd"><div>รอจับคู่</div><div>&nbsp;</div></div>';
+        if (size % 2) h += '<div class="bm tbd"><div>บาย</div></div>';
+        h += '</div>';
+      });
     }
     h += '<div class="bcol"><h3>ผู้ชนะ</h3>' + (g.winner !== null ? '<div class="champ">🏆 ' + esc(nm[g.winner]) + '</div>' : '<div class="bm tbd"><div>?</div></div>') + '</div>';
     return '<section class="panel"><h2>สายการแข่งขัน</h2><div class="bracket">' + h + '</div></section>';
@@ -1243,6 +1416,7 @@ function demoBackend(asName) {
     h += '<table style="margin-top:12px"><tr><th>รอบ</th><th>คู่แข่ง</th><th>ผล</th></tr>';
     g.rounds.forEach(function (r) {
       var o = r.outcomes.filter(function (x) { return x.pair.indexOf(g.winner) >= 0; })[0];
+      if (r.void) { h += '<tr><td>' + esc(r.name) + '</td><td>—</td><td class="small">โมฆะ: ทุกคู่ตกทั้งคู่ เล่นรอบนี้ใหม่</td></tr>'; return; }
       h += '<tr><td>' + esc(r.name) + '</td>' + (o ? '<td>' + esc(nm[o.pair[o.loserIdx]]) + '</td><td class="small">' + esc(RC.reasonText(o, nm)) + '</td>' : '<td>—</td><td class="small">ได้บาย</td>') + '</tr>';
     });
     h += '</table>';
@@ -1312,7 +1486,7 @@ function demoBackend(asName) {
       case 'sendVote': return act(async function () {
         var r = g.round, c = {};
         r.votePairs.forEach(function (pi) { need(S.draft.choices[pi], 'ต้องโหวตครบทุกคู่'); c[pi] = S.draft.choices[pi]; });
-        await S.be.create(path('votes/' + r.index + '_' + S.uid), { uid: S.uid, round: r.index, choices: c, at: Date.now() });
+        await S.be.create(path('votes/' + r.vno + '_' + S.uid), { uid: S.uid, round: r.vno, choices: c, at: Date.now() });
       });
     }
   });

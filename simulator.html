@@ -234,7 +234,7 @@ var RC = (function () {
     var again = [];
     votePairs.forEach(function (pi, k) {
       var o = outcomes[pi], t = tallies[k], d = decideVote(t, ctx);
-      o.votes = t; o.voteHistory = (o.voteHistory || []).concat([t]);
+      o.votes = t; o.voteHistory = (o.voteHistory || []).concat([{ l: t[0], r: t[1] }]);   // Firestore ห้ามอาร์เรย์ซ้อน → เก็บเป็นออบเจกต์
       if (d.result === 'revote') { again.push(pi); return; }
       o.decided = true;
       if (d.result === 'bothOut') { o.bothOut = true; o.loserIdx = null; o.method = 'both-out'; return; }
@@ -252,8 +252,14 @@ var RC = (function () {
   }
   function loserText(o, names) { return o.bothOut ? names[o.pair[0]] + ' และ ' + names[o.pair[1]] : names[o.pair[o.loserIdx]]; }
 
+  /** ผลโหวตแต่ละครั้งของคู่นี้ เป็น [[ไม่เอาซ้าย, ไม่เอาขวา], ...] */
+  function voteRounds(o) {
+    var h = o.voteHistory || [];
+    if (!h.length) return o.votes ? [o.votes] : [];
+    return h.map(function (x) { return [x.l, x.r]; });
+  }
   function voteText(o) {
-    var h = o.voteHistory && o.voteHistory.length ? o.voteHistory : (o.votes ? [o.votes] : []);
+    var h = voteRounds(o);
     var s = 'โหวตไม่เอา ' + h[0][0] + ' : ' + h[0][1];
     if (h.length > 1) s += ' เสมอ → โหวตใหม่ ' + h[1][0] + ' : ' + h[1][1];
     if (o.bothOut) s += ' เสมออีก → ตกรอบทั้งคู่';
@@ -432,7 +438,7 @@ var RC = (function () {
   return { FACE: FACE, MAX_OPTIONS: MAX_OPTIONS, roundSizes: roundSizes, mulberry32: mulberry32, coin: coin, shuffle: shuffle, roundCount: roundCount, roundName: roundName,
     computeThreshold: computeThreshold, defaultConfig: defaultConfig, validateConfig: validateConfig, makePairs: makePairs,
     tossUse: tossUse, tossTarget: tossTarget, simulateRedCard: simulateRedCard, simulateVote: simulateVote, judgePair: judgePair, decideVote: decideVote,
-    applyVotes: applyVotes, survivors: survivors, loserText: loserText, roundLabel: roundLabel, nextRoundName: nextRoundName,
+    applyVotes: applyVotes, survivors: survivors, voteRounds: voteRounds, loserText: loserText, roundLabel: roundLabel, nextRoundName: nextRoundName,
     reasonText: reasonText, redFlipText: redFlipText, createGame: createGame, current: cur, startRound: startRound, pendingRed: pendingRed,
     submitRed: submitRed, revealRed: revealRed, pendingVoters: pendingVoters, submitVote: submitVote, closeVoting: closeVoting,
     autoRedAll: autoRedAll, autoVoteAll: autoVoteAll, step: step, playToEnd: playToEnd, simulateMany: simulateMany };
@@ -551,7 +557,7 @@ function defineTests(RC) {
       voteAll(g, function (pi, id) { return id < 5 ? 'L' : 'R'; });   // 5:3
       RC.closeVoting(g, function () { throw new Error('ไม่ควรทอย'); });
       var o = r.outcomes[0];
-      eq(o.voteHistory, [[4, 4], [5, 3]]); eq(o.pair[o.loserIdx], A); eq(o.method, 'vote'); ok(!o.tie);
+      eq(RC.voteRounds(o), [[4, 4], [5, 3]]); eq(o.pair[o.loserIdx], A); eq(o.method, 'vote'); ok(!o.tie);
       ok(RC.reasonText(o, g.names).indexOf('โหวตใหม่ 5 : 3') >= 0); eq(g.phase, 'roundEnd');
       eq(RC.decideVote([3, 3], { revote: false }), { result: 'revote' });
       eq(RC.decideVote([5, 3], { revote: false }).loserIdx, 0);
@@ -677,7 +683,7 @@ function defineTests(RC) {
           eq(r.pairs.length, Math.floor(size / 2)); eq(r.bye !== null, size % 2 === 1);
           ok(r.outcomes.every(function (o) { return o.decided; }));
           r.outcomes.forEach(function (o) {
-            var h = o.voteHistory;
+            var h = RC.voteRounds(o);
             if (o.bothOut) { ok(size > 2, 'รอบชิงห้ามตกทั้งคู่'); eq(h.length, 2); ok(h[0][0] === h[0][1] && h[1][0] === h[1][1]); }
             if (o.tie) { eq(size, 2, 'ทอยเหรียญเฉพาะรอบชิง'); eq(h.length, 2); }
             if (h.length === 2) ok(h[0][0] === h[0][1], 'โหวตใหม่เฉพาะเมื่อเสมอ');
@@ -850,7 +856,7 @@ if (typeof module !== 'undefined') module.exports.runTests = runTests;
       h += '<button class="btn" id="bToss"' + dis + ' style="margin:8px 0">🪙 ทอยเหรียญ (ทุกคู่)</button><p class="small muted" style="margin:0 0 6px">หัว = ไม่เอาอันซ้าย · ก้อย = ไม่เอาอันขวา · ต้องเลือกครบทุกคู่</p>';
       r.votePairs.forEach(function (pi) {
         var p = r.pairs[pi], c = d.choices[pi];
-        h += '<div class="small">คู่ ' + (pi + 1) + ': <b>ไม่เอาร้านไหน?</b>' + (r.outcomes[pi].voteHistory.length ? ' <span class="pill gold">ครั้งก่อนเสมอ ' + r.outcomes[pi].voteHistory[0].join(' : ') + '</span>' : '') + (r.outcomes[pi].voteKind === 'tiebreak' ? ' <span class="pill red">โหวตตัดสินใบแดงเสมอ</span>' : '') + (d.flips && d.flips[pi] ? ' · ทอยได้' + FACE[d.flips[pi]] : '') + '</div>';
+        h += '<div class="small">คู่ ' + (pi + 1) + ': <b>ไม่เอาร้านไหน?</b>' + (r.outcomes[pi].voteHistory.length ? ' <span class="pill gold">ครั้งก่อนเสมอ ' + RC.voteRounds(r.outcomes[pi])[0].join(' : ') + '</span>' : '') + (r.outcomes[pi].voteKind === 'tiebreak' ? ' <span class="pill red">โหวตตัดสินใบแดงเสมอ</span>' : '') + (d.flips && d.flips[pi] ? ' · ทอยได้' + FACE[d.flips[pi]] : '') + '</div>';
         h += '<div class="seg"><button data-pi="' + pi + '" data-side="L" class="' + (c === 'L' ? 'on' : '') + '">ไม่เอา ' + nm(p[0]) + '</button><button data-pi="' + pi + '" data-side="R" class="' + (c === 'R' ? 'on' : '') + '">ไม่เอา ' + nm(p[1]) + '</button></div>';
       });
       var full = r.votePairs.every(function (pi) { return d.choices[pi]; });
@@ -889,7 +895,7 @@ if (typeof module !== 'undefined') module.exports.runTests = runTests;
       } else {
         h += '<div class="nums"><span>ใบแดง</span><span>' + o.cards[0] + (o.reached[0] ? ' ⚑' : '') + '</span><span>' + o.cards[1] + (o.reached[1] ? ' ⚑' : '') + '</span>';
         h += '<span>เกณฑ์</span><span>' + (o.redClosed ? 'ปิด' : o.threshold) + '</span><span>' + (o.redClosed ? 'ปิด' : o.threshold) + '</span>';
-        o.voteHistory.forEach(function (t, k) { h += '<span>' + (k ? 'โหวตใหม่' : 'โหวตไม่เอา') + '</span><span>' + t[0] + '</span><span>' + t[1] + '</span>'; });
+        RC.voteRounds(o).forEach(function (t, k) { h += '<span>' + (k ? 'โหวตใหม่' : 'โหวตไม่เอา') + '</span><span>' + t[0] + '</span><span>' + t[1] + '</span>'; });
         if (!o.decided && r.votePairs.indexOf(pi) >= 0 && g.phase === 'vote') {
           var cnt = [0, 0]; Object.keys(r.votes).forEach(function (k) { cnt[r.votes[k].choices[pi] === 'L' ? 0 : 1]++; });
           h += '<span>' + (o.voteHistory.length ? 'โหวตใหม่' : 'โหวตไม่เอา') + '</span><span>' + cnt[0] + '</span><span>' + cnt[1] + '</span>';

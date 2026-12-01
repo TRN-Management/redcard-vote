@@ -1,18 +1,18 @@
 rules_version = '2';
 
-// กฎความปลอดภัยของระบบโหวตคัดออกใบแดง
-// - ทุกคนเข้าระบบแบบไม่ระบุตัวตน (Anonymous) อัตโนมัติ
-// - กรรมการ = คนที่สร้างห้อง (games/{g}.admin)
-// - ใบแดงและโหวตรายคน: เจ้าของอ่านของตัวเองได้, กรรมการอ่านได้ทั้งหมด, คนอื่นอ่านไม่ได้
-//   ส่งแล้วแก้/ลบไม่ได้ และส่งได้เฉพาะในขั้นที่เปิดอยู่ของรอบปัจจุบัน
-// - ผลที่ทุกคนเห็นเป็นยอดรวม (กรรมการเขียนลงเอกสารห้อง)
+// Security rules for the red-card elimination vote
+// - Everyone signs in anonymously
+// - The room creator is the admin (games/{g}.admin)
+// - Red cards and votes: owner reads own, admin reads all, nobody else can read
+//   Cannot be edited or deleted, only created during the open phase of the current round
+// - Everyone sees totals only (written by the admin to the room document)
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function game(g) { return get(/databases/$(database)/documents/games/$(g)).data; }
     function isAdmin(g) { return signedIn() && game(g).admin == request.auth.uid; }
-    // เอกสารรายคนใช้ id = "<รอบ>_<uid>"
+    // Per-person document id = "<round>_<uid>"
     function ownId(id) { return signedIn() && id.matches('^[0-9]+_' + request.auth.uid + '$'); }
     function currentId(g) { return string(game(g).round.index) + '_' + request.auth.uid; }
 
@@ -24,7 +24,7 @@ service cloud.firestore {
                     && request.resource.data.admin == resource.data.admin;
       allow delete: if signedIn() && resource.data.admin == request.auth.uid;
 
-      // ผู้ลงทะเบียน: สมัคร/แก้ชื่อของตัวเองได้เฉพาะตอนเปิดรับสมัคร, กรรมการลบได้
+      // Players: create/edit own entry only while registration is open; admin can delete
       match /players/{uid} {
         allow read: if signedIn();
         allow create, update: if signedIn() && request.auth.uid == uid
@@ -38,7 +38,7 @@ service cloud.firestore {
         allow delete: if isAdmin(g);
       }
 
-      // ขั้น 1: ใบแดง (target = id ตัวเลือก หรือ null = ไม่ใช้)
+      // Step 1: red card (target = option id, or null = not used)
       match /red/{id} {
         allow read: if isAdmin(g) || ownId(id);
         allow create: if ownId(id)
@@ -50,7 +50,7 @@ service cloud.firestore {
           && (request.resource.data.target == null || request.resource.data.target is int);
       }
 
-      // ขั้น 2: โหวต (choices = { "<ลำดับคู่>": "L" | "R" })
+      // Step 2: vote (choices = { "<pair index>": "L" | "R" })
       match /votes/{id} {
         allow read: if isAdmin(g) || ownId(id);
         allow create: if ownId(id)
@@ -62,7 +62,7 @@ service cloud.firestore {
           && request.resource.data.choices is map;
       }
 
-      // ข้อมูลเฉพาะกรรมการ (ใครใช้ใบแดงไปแล้ว)
+      // Admin-only data (who has used their red card)
       match /private/{doc} {
         allow read, write: if isAdmin(g);
       }

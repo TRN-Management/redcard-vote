@@ -105,6 +105,9 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertic
 .winner .trophy{font-size:44px}
 .winner .nm{font-size:28px;font-weight:800;color:var(--gold);word-break:break-word}
 .banner{background:var(--gold-soft);font-size:13px;padding:6px 0}
+.waitbar{border-left:4px solid var(--gold);background:var(--gold-soft);font-size:15px}
+.waitbar.you{border-left-color:var(--accent);background:var(--accent-soft)}
+.waitbar .who{font-size:13px;margin-top:4px}
 .tests div{padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
 .ok{color:var(--green)}.bad{color:var(--red)}
 </style>
@@ -1387,12 +1390,40 @@ function demoBackend(asName) {
     if (!S.gid) h = homeHtml();
     else if (!S.loaded) h = '<section class="panel muted">กำลังโหลด…</section>';
     else if (!S.game) h = '<section class="panel"><p class="err">ไม่พบห้องนี้ — ตรวจลิงก์อีกครั้ง</p><a class="btn" href="' + esc(location.pathname + (params.get('demo') ? '?demo=1' : '')) + '">สร้างห้องใหม่</a></section>';
-    else h = ({ register: registerHtml, review: reviewHtml, play: playHtml, done: doneHtml })[S.game.status]();
+    else h = waitHtml() + ({ register: registerHtml, review: reviewHtml, play: playHtml, done: doneHtml })[S.game.status]();
     if (S.err) h = '<section class="panel"><p class="err">⚠️ ' + esc(S.err) + '</p></section>' + h;
     $('#app').innerHTML = h;
     Object.keys(S.inputs).forEach(function (id) { var el = document.getElementById(id); if (el && el.type === 'text') el.value = S.inputs[id]; });
     if (fid) { var el = document.getElementById(fid); if (el) { el.focus(); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
     var lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight;
+  }
+  /** แถบบอกทุกคนว่าตอนนี้เกมกำลังรออะไร (รอใคร / รอกรรมการกดอะไร) */
+  function waitHtml() {
+    var g = S.game, admin = isAdmin(), r = g.round, text = '', who = '', you = false;
+    var adm = function (btn, what) { if (admin) { you = true; return '👉 ถึงตาคุณ (กรรมการ): กด <b>' + btn + '</b>' + (what ? ' ' + what : ''); } return '⏳ รอกรรมการ' + what; };
+    var waitPeople = function (list, step) {
+      var mine = list.indexOf(S.uid) >= 0; if (mine) you = true;
+      who = '<div class="who">ยังไม่ส่ง: ' + list.map(function (u) { return esc(nameOf(u)) + (u === S.uid ? ' (คุณ)' : ''); }).join(', ') + '</div>';
+      return (mine ? '👉 ถึงตาคุณ: ' + step + ' · ' : '⏳ ') + 'รออีก ' + list.length + ' คน' + (mine ? '' : step ? ' (' + step + ')' : '');
+    };
+    if (g.status === 'register') {
+      var ps = sortedPlayers(), adminIn = ps.some(function (p) { return p.uid === g.admin; });
+      if (!me() && Live.active(g).indexOf(S.uid) < 0) { you = true; text = '👉 กรอกชื่อแล้วกด <b>เข้าร่วม</b> เพื่อลงทะเบียน'; }
+      else if (!adminIn) text = admin ? (you = true, '👉 ถึงตาคุณ (กรรมการ): กรอกชื่อแล้วกด <b>เข้าร่วม</b> ก่อน จึงจะปิดรับสมัครได้') : '⏳ รอกรรมการลงทะเบียนและปิดรับสมัคร';
+      else text = adm('ปิดรับสมัคร', admin ? 'เมื่อทุกคนลงทะเบียนครบ (ตอนนี้ ' + ps.length + ' คน)' : 'ปิดรับสมัคร (ลงทะเบียนแล้ว ' + ps.length + ' คน)');
+    } else if (g.status === 'review') {
+      text = adm('ยืนยันรายชื่อตัวเลือกและเริ่มเกม', admin ? 'หลังรวมชื่อที่ซ้ำกันแล้ว' : 'คัดชื่อตัวเลือกที่ซ้ำกันและเริ่มเกม');
+    } else if (g.status === 'play') {
+      if (!r || r.phase === 'end') text = adm('เริ่ม' + Live.nextRoundName(g), admin ? '' : 'เริ่ม' + Live.nextRoundName(g));
+      else if (r.phase === 'persuade') text = admin ? adm('โน้มน้าวเสร็จแล้ว → เปิดโหวตซ้ำ', 'เมื่อทุกคนคุยกันเสร็จ') : '🗣️ ช่วงโน้มน้าว: คนที่เสนอร้านในคู่ที่เสมอออกมาโน้มน้าว · ⏳ รอกรรมการเปิดโหวตซ้ำ';
+      else {
+        var sub = r.submitted || [], left = Live.voters(g).filter(function (u) { return sub.indexOf(u) < 0; });
+        var step = r.phase === 'red' ? 'ส่งขั้นใบแดง' : (r.revote ? 'โหวตซ้ำ' : 'โหวต');
+        if (left.length) text = waitPeople(left, step);
+        else text = adm(r.phase === 'red' ? 'เปิดใบแดงพร้อมกัน' : (r.revote ? 'ปิดโหวตใหม่และตัดสิน' : 'ปิดโหวตและตัดสิน'), admin ? '(ทุกคนส่งครบแล้ว)' : (r.phase === 'red' ? 'เปิดใบแดง' : 'ปิดโหวต') + ' · ทุกคนส่งครบแล้ว');
+      }
+    } else return '';
+    return '<section class="panel waitbar' + (you ? ' you' : '') + '">' + text + who + '</section>';
   }
   function dis() { return S.busy ? ' disabled' : ''; }
   function input(id, val, ph, max) {

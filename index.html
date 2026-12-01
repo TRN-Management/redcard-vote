@@ -1401,7 +1401,7 @@ function demoBackend(asName) {
   }
 
   function homeHtml() {
-    return '<section class="panel"><h2>สร้างห้องโหวตใหม่</h2><p class="small muted">คนที่สร้างห้องจะเป็น <b>กรรมการ</b> ของห้องนี้: ปิดรับสมัคร คัดตัวเลือก เริ่มรอบ เปิดใบแดง และปิดโหวต (กรรมการจะสมัครเป็นคนโหวตด้วยก็ได้)</p>' +
+    return '<section class="panel"><h2>สร้างห้องโหวตใหม่</h2><p class="small muted">คนที่สร้างห้องจะเป็น <b>กรรมการ</b> ของห้องนี้: ปิดรับสมัคร คัดตัวเลือก เริ่มรอบ เปิดใบแดง และปิดโหวต · <b>กรรมการต้องลงทะเบียนเป็นคนโหวตด้วย</b> (กรอกชื่อแล้วกด "เข้าร่วม")</p>' +
       '<label class="f">ชื่อห้อง / หัวข้อที่โหวต</label>' + input('roomName', '', 'เช่น เลือกร้านเลี้ยงปีใหม่', 60) +
       '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="create"' + dis() + '>สร้างห้อง</button></div></section>' + rulesHtml();
   }

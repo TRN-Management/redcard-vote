@@ -1,0 +1,1324 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>โหวตคัดออกใบแดง</title>
+<!-- ============================================================
+     ตั้งค่า Firebase: วาง config ของโปรเจกต์ที่นี่ (ดู README.md)
+     ถ้าเป็น null ระบบจะทำงานใน "โหมดทดลอง" (ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น)
+     ============================================================ -->
+<script>
+window.FIREBASE_CONFIG = null;
+/* ตัวอย่าง:
+window.FIREBASE_CONFIG = {
+  apiKey: "...", authDomain: "xxx.firebaseapp.com", projectId: "xxx",
+  storageBucket: "xxx.appspot.com", messagingSenderId: "...", appId: "..."
+};
+*/
+</script>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#e3e1dc;--red:#d4342c;--red-soft:#fde8e6;--green:#1f8a4c;--green-soft:#e3f3e9;--accent:#2a5bd7;--accent-soft:#e7edfc;--gold:#b8860b;--gold-soft:#fbf3dc}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1e1e21;--ink:#ececef;--muted:#9a9aa2;--line:#323238;--red:#ff6a5f;--red-soft:#3a1f1d;--green:#4cc27e;--green-soft:#17301f;--accent:#86a2ff;--accent-soft:#1f2742;--gold:#e5b93a;--gold-soft:#3a3118}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:system-ui,-apple-system,"Sarabun","Noto Sans Thai","Leelawadee UI",sans-serif;font-size:15px;line-height:1.5}
+header{background:var(--bg);border-bottom:1px solid var(--line)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+h1{font-size:18px;margin:10px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h1 .card-ico{width:14px;height:19px;background:var(--red);border-radius:2px;display:inline-block;transform:rotate(-8deg)}
+h1 .room{color:var(--muted);font-weight:500;font-size:15px}
+main{padding:14px 0 60px}
+section.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+section.panel>h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+section.admin{border-color:var(--gold);box-shadow:inset 4px 0 0 var(--gold)}
+section.me{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
+.muted{color:var(--muted)}.small{font-size:13px}
+.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:9px;cursor:pointer;min-height:40px}
+.btn:hover:not(:disabled){border-color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#fff}
+.btn.sm{padding:3px 10px;min-height:30px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:13px}
+.pill.red{background:var(--red-soft);color:var(--red)}.pill.green{background:var(--green-soft);color:var(--green)}.pill.gold{background:var(--gold-soft);color:var(--gold)}
+.status{display:flex;gap:6px;flex-wrap:wrap}
+label.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input[type=text],select{font:inherit;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.req{color:var(--red)}
+.err{color:var(--red);font-size:13px;margin:6px 0}
+.note{font-size:13px;background:var(--gold-soft);border-radius:8px;padding:8px 10px;margin:8px 0}
+.step{background:var(--accent-soft);border-radius:8px;padding:8px 10px;margin:0 0 8px}
+.sub{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0 8px}
+.seg button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 6px;cursor:pointer;min-height:42px;word-break:break-word}
+.seg button.on{background:var(--red-soft);border-color:var(--red);color:var(--red);font-weight:600}
+.big{font-size:17px;font-weight:700}
+.linkbox{display:flex;gap:6px}.linkbox input{flex:1;font-size:13px}
+.people{display:flex;flex-wrap:wrap;gap:6px}
+.person{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.person.ok{border-color:var(--green);color:var(--green)}
+.person.wait{border-style:dashed;color:var(--muted)}
+.person.out{text-decoration:line-through;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.group{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px}
+.group.off{opacity:.55}
+.group .members{font-size:13px;color:var(--muted);margin:4px 0}
+.group .grow{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
+.group .gfoot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.group .gfoot select{width:auto;flex:1;min-width:160px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.pair{border:1px solid var(--line);border-radius:10px;padding:10px}
+.pair .vs{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;text-align:center}
+.pair .opt{padding:6px;border-radius:8px;background:var(--bg);font-weight:600;word-break:break-word}
+.pair .opt.lose{background:var(--red-soft);color:var(--red);text-decoration:line-through}
+.pair .opt.win{background:var(--green-soft);color:var(--green)}
+.pair .nums{display:grid;grid-template-columns:auto 1fr 1fr;gap:2px 8px;font-size:13px;margin-top:8px}
+.pair .nums span:nth-child(3n+2),.pair .nums span:nth-child(3n){text-align:center;font-variant-numeric:tabular-nums}
+.pair .why{font-size:13px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.bracket{display:flex;gap:14px;overflow-x:auto;padding-bottom:6px}
+.bcol{min-width:140px;flex:1}
+.bcol h3{font-size:13px;margin:0 0 6px;color:var(--muted);font-weight:600}
+.bm{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;overflow:hidden;font-size:13px}
+.bm div{padding:4px 8px;display:flex;justify-content:space-between;gap:6px}
+.bm div+div{border-top:1px solid var(--line)}
+.bm .w{font-weight:700;color:var(--green)}.bm .l{color:var(--muted);text-decoration:line-through}
+.bm .tag{font-size:11px;text-decoration:none;color:var(--red)}
+.bm.tbd div{color:var(--muted)}
+.champ{border:2px solid var(--gold);background:var(--gold-soft);border-radius:10px;padding:10px;text-align:center;font-weight:700;color:var(--gold)}
+.log{max-height:300px;overflow:auto;font-size:13px;border:1px solid var(--line);border-radius:8px}
+.log div{padding:4px 8px;border-bottom:1px solid var(--line);display:flex;gap:8px}
+.log div:last-child{border-bottom:0}
+.log .k{flex:none;width:58px;color:var(--muted)}
+.log .t-decision{background:var(--red-soft)}.log .t-round{background:var(--accent-soft);font-weight:600}.log .t-win{background:var(--gold-soft);font-weight:700}
+.winner{text-align:center;padding:10px 0}
+.winner .trophy{font-size:44px}
+.winner .nm{font-size:28px;font-weight:800;color:var(--gold);word-break:break-word}
+.banner{background:var(--gold-soft);font-size:13px;padding:6px 0}
+.tests div{padding:4px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ok{color:var(--green)}.bad{color:var(--red)}
+</style>
+</head>
+<body>
+<div id="banner" class="banner" hidden><div class="wrap" id="bannerText"></div></div>
+<header><div class="wrap"><h1><span class="card-ico"></span>โหวตคัดออกใบแดง <span class="room" id="roomTitle"></span></h1></div></header>
+<main class="wrap" id="app"><section class="panel muted">กำลังโหลด…</section></main>
+
+<!-- ============================================================
+     RULES — กติกาเดียวกับตัวจำลอง (ไม่ผูกกับ UI)
+     ============================================================ -->
+<script id="logic">
+var RC = (function () {
+  'use strict';
+  var FACE = { H: 'หัว', T: 'ก้อย' };
+  var MAX_OPTIONS = 8;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function coin(rng) { return rng() < 0.5 ? 'H' : 'T'; }
+  function shuffle(arr, rng) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function roundCount(n) { var r = 0; while ((1 << r) < n) r++; return r; }
+  function roundName(i, total) { return i === total - 1 ? 'รอบชิง' : 'รอบ ' + (i + 1); }
+
+  /** เกณฑ์ใบแดง = ใบแดงที่เหลืออยู่ ÷ จำนวนตัวเลือกในรอบนั้น (รวมตัวที่ได้บาย) ปัดเศษทิ้ง
+   *  ได้ 0 = ปิดใบแดงรอบนั้น (ห้ามวาง ทุกคู่ไปโหวต) */
+  function computeThreshold(cardsLeft, optionsInRound) { return Math.floor(cardsLeft / optionsInRound); }
+  function defaultConfig() {
+    var names = []; for (var i = 1; i <= 8; i++) names.push('ตัวเลือก ' + i);
+    return { optionCount: 8, names: names, voters: 16 };
+  }
+  function validateConfig(c) {
+    var e = [];
+    if (!(Number.isInteger(c.optionCount) && c.optionCount >= 2 && c.optionCount <= MAX_OPTIONS)) e.push('จำนวนตัวเลือกต้องเป็น 2–' + MAX_OPTIONS);
+    if (!c.names || c.names.length < c.optionCount) e.push('ชื่อตัวเลือกไม่ครบ');
+    else if (c.names.slice(0, c.optionCount).some(function (n) { return !String(n).trim(); })) e.push('ชื่อตัวเลือกห้ามว่าง');
+    if (!(Number.isInteger(c.voters) && c.voters >= 1 && c.voters <= 999)) e.push('จำนวนคนโหวตต้องเป็น 1–999');
+    return e;
+  }
+
+  /** สุ่มจับคู่ 1-1; ถ้าจำนวนคี่ สุ่ม 1 อันได้บาย (ห้ามเป็นอันที่ได้บายรอบก่อน)
+   *  mustFirst = อันที่ได้บายรอบก่อน → ต้องอยู่คู่ที่ 1 เจอคู่แข่งแบบสุ่ม */
+  function makePairs(ids, rng, mustFirst) {
+    var pool = ids.slice(), bye = null, pairs = [];
+    var hasFirst = mustFirst !== null && mustFirst !== undefined && pool.indexOf(mustFirst) >= 0;
+    if (hasFirst) pool.splice(pool.indexOf(mustFirst), 1);
+    if ((pool.length + (hasFirst ? 1 : 0)) % 2 === 1) bye = pool.splice(Math.floor(rng() * pool.length), 1)[0];
+    var s = shuffle(pool, rng);
+    if (hasFirst) pairs.push([mustFirst, s.shift()]);
+    for (var i = 0; i < s.length; i += 2) pairs.push([s[i], s[i + 1]]);
+    return { pairs: pairs, bye: bye };
+  }
+  /** จำนวนตัวเลือกที่เหลือในแต่ละรอบ เช่น 5 → [5,3,2] */
+  function roundSizes(n) { var o = []; while (n > 1) { o.push(n); n = Math.ceil(n / 2); } return o; }
+
+  /** ใบแดงด้วยหัวก้อย: ทอยแรก หัว=ใช้ ก้อย=ไม่ใช้; ถ้าใช้ ทอยแบ่งครึ่ง (หัว=ครึ่งแรก ก้อย=ครึ่งหลัง) จนเหลือ 1 */
+  /** ขั้น 1a: ใช้หรือไม่ใช้ (หัว=ใช้) */
+  function tossUse(rng) { var f = coin(rng); return { step: 'use', result: f, use: f === 'H' }; }
+  /** ขั้น 1b: เลือกตัวเลือกด้วยการทอยแบ่งครึ่ง (หัว=ครึ่งแรก ก้อย=ครึ่งหลัง) */
+  function tossTarget(order, rng) {
+    var flips = [], lo = 0, hi = order.length;
+    while (hi - lo > 1) {
+      var half = Math.ceil((hi - lo) / 2), r = coin(rng), from = [lo, hi];
+      if (r === 'H') hi = lo + half; else lo = lo + half;
+      flips.push({ step: 'half', result: r, from: from, to: [lo, hi] });
+    }
+    return { target: order[lo], flips: flips };
+  }
+  function simulateRedCard(order, rng) {
+    var u = tossUse(rng), first = { step: 'use', result: u.result };
+    if (!u.use) return { target: null, flips: [first] };
+    var t = tossTarget(order, rng);
+    return { target: t.target, flips: [first].concat(t.flips) };
+  }
+  /** โหวตด้วยหัวก้อย: หัว=ตัดอันซ้าย ก้อย=ตัดอันขวา */
+  function simulateVote(rng) { var r = coin(rng); return { side: r === 'H' ? 'L' : 'R', flip: r }; }
+
+  /** ตัดสินใบแดงของคู่เดียว (≥ เกณฑ์ ถือว่าถึง) */
+  function judgePair(pair, counts, threshold) {
+    var ca = counts[pair[0]] || 0, cb = counts[pair[1]] || 0;
+    var closed = threshold < 1, ra = !closed && ca >= threshold, rb = !closed && cb >= threshold;
+    var o = { pair: pair, cards: [ca, cb], threshold: threshold, reached: [ra, rb], redClosed: closed, decided: false, loserIdx: null, method: null, votes: null, tie: false, coin: null };
+    if (ra && rb) {
+      if (ca !== cb) { o.decided = true; o.loserIdx = ca > cb ? 0 : 1; o.method = 'red-both'; }
+      else o.voteKind = 'tiebreak';
+    } else if (ra || rb) {
+      o.decided = true; o.loserIdx = ra ? 0 : 1; o.method = 'red';
+    } else o.voteKind = 'normal';
+    return o;
+  }
+  /** tally[0]=เสียงที่ตัดอันซ้าย, tally[1]=ตัดอันขวา; เสมอ → ทอยเหรียญ หัว=ซ้ายตก */
+  function decideVote(tally, coinFn) {
+    if (tally[0] !== tally[1]) return { loserIdx: tally[0] > tally[1] ? 0 : 1, tie: false, coin: null };
+    var c = coinFn();
+    return { loserIdx: c === 'H' ? 0 : 1, tie: true, coin: c };
+  }
+
+  function reasonText(o, names) {
+    var L = names[o.pair[0]], R = names[o.pair[1]], c = o.cards;
+    switch (o.method) {
+      case 'red': return 'ใบแดง ' + c[o.loserIdx] + ' ใบ ถึงเกณฑ์ ' + o.threshold + ' (อีกฝั่ง ' + c[1 - o.loserIdx] + ' ใบ ไม่ถึง)';
+      case 'red-both': return 'ถึงเกณฑ์ทั้งคู่ (' + c[0] + ' : ' + c[1] + ') → อันที่ได้ใบแดงมากกว่าตก';
+      case 'tiebreak-vote': return 'ถึงเกณฑ์ทั้งคู่และใบแดงเท่ากัน (' + c[0] + ' : ' + c[1] + ') → โหวตตัดสิน ' + o.votes[0] + ' : ' + o.votes[1] + (o.tie ? ' เสมอ → ทอยเหรียญได้' + FACE[o.coin] : '');
+      case 'vote': return (o.redClosed ? 'ปิดใบแดงรอบนี้' : 'ใบแดงไม่ถึงเกณฑ์ (' + c[0] + ' : ' + c[1] + ' / เกณฑ์ ' + o.threshold + ')') + ' → โหวตตัด ' + o.votes[0] + ' : ' + o.votes[1] + (o.tie ? ' เสมอ → ทอยเหรียญได้' + FACE[o.coin] : '');
+    }
+    return '';
+  }
+  function redFlipText(flips, order, names) {
+    return flips.map(function (f) {
+      if (f.step === 'use') return FACE[f.result] + '=' + (f.result === 'H' ? 'ใช้' : 'ไม่ใช้');
+      var part = order.slice(f.to[0], f.to[1]);
+      return FACE[f.result] + '=' + (f.result === 'H' ? 'ครึ่งแรก' : 'ครึ่งหลัง') + (part.length <= 2 ? ' [' + part.map(function (i) { return names[i]; }).join(', ') + ']' : ' (' + part.length + ' อัน)');
+    }).join(' → ');
+  }
+
+  // ---------------- game engine ----------------
+  function createGame(cfg, opts) {
+    var n = cfg.optionCount, g = {
+      cfg: JSON.parse(JSON.stringify(cfg)), names: cfg.names.slice(0, n), totalRounds: roundCount(n),
+      voters: [], remaining: [], rounds: [], phase: 'ready', winner: null, lastBye: null, log: [], seq: 0,
+      logEnabled: !(opts && opts.log === false)
+    };
+    for (var i = 0; i < n; i++) g.remaining.push(i);
+    for (var v = 0; v < cfg.voters; v++) g.voters.push({ id: v, name: 'คน ' + (v + 1), cards: 1, used: 0 });
+    return g;
+  }
+  function log(g, type, text) { if (g.logEnabled) g.log.push({ n: ++g.seq, round: g.rounds.length ? cur(g).name : '-', type: type, text: text }); }
+  function cur(g) { return g.rounds[g.rounds.length - 1]; }
+  function need(cond, msg) { if (!cond) throw new Error(msg); }
+
+  function startRound(g, rng) {
+    need(g.phase === 'ready' || g.phase === 'roundEnd', 'เริ่มรอบใหม่ไม่ได้ในช่วง ' + g.phase);
+    var idx = g.rounds.length, mp = makePairs(g.remaining, rng, g.lastBye), pairs = mp.pairs;
+    var holders = g.voters.filter(function (v) { return v.cards > 0; }).map(function (v) { return v.id; });
+    var nOpts = g.remaining.length, thr = computeThreshold(holders.length, nOpts);
+    var r = { index: idx, name: roundName(idx, g.totalRounds), threshold: thr, cardsLeft: holders.length, optionsInRound: nOpts, redClosed: thr < 1,
+      pairs: pairs, bye: mp.bye, fromBye: g.lastBye, order: [].concat.apply([], pairs), eligible: thr < 1 ? [] : holders,
+      placements: {}, outcomes: null, votePairs: [], votes: {}, spent: [], placed: 0 };
+    g.rounds.push(r); g.phase = 'red';
+    log(g, 'round', 'เริ่ม' + r.name + ' — สุ่มจับคู่: ' + pairs.map(function (p) { return g.names[p[0]] + ' vs ' + g.names[p[1]]; }).join(' | '));
+    log(g, 'info', 'เกณฑ์ใบแดง = ใบแดงที่เหลือ ' + r.cardsLeft + ' ÷ ตัวเลือก ' + nOpts + ' = ' + (r.cardsLeft / nOpts).toFixed(2).replace(/\.?0+$/, '') + ' → ปัดเศษทิ้ง = ' + thr + (r.redClosed ? ' → ปิดใบแดงรอบนี้ (ห้ามวาง ทุกคู่ไปโหวต)' : ' ใบ'));
+    if (r.fromBye !== null) log(g, 'info', g.names[r.fromBye] + ' ได้บายรอบก่อน → ต้องอยู่คู่ที่ 1');
+    if (r.bye !== null) log(g, 'decision', 'จำนวนคี่ → สุ่มได้บาย: ' + g.names[r.bye] + ' ผ่านรอบนี้โดยไม่ต้องแข่ง (วางใบแดงใส่ไม่ได้)');
+    if (r.redClosed) revealRed(g);
+    return r;
+  }
+  function pendingRed(g) { var r = cur(g); return g.phase !== 'red' ? [] : r.eligible.filter(function (id) { return !(id in r.placements); }); }
+  function submitRed(g, voterId, target, info) {
+    need(g.phase === 'red', 'ไม่อยู่ในช่วงใบแดง');
+    var r = cur(g);
+    need(r.eligible.indexOf(voterId) >= 0, 'คนนี้ไม่มีใบแดง');
+    need(!(voterId in r.placements), 'คนนี้วางไปแล้ว');
+    need(target === null || r.order.indexOf(target) >= 0, 'ต้องวางบนตัวเลือกที่อยู่ในรอบนี้');
+    r.placements[voterId] = { target: target, flips: (info && info.flips) || null, edited: !!(info && info.edited) };
+  }
+  function revealRed(g) {
+    need(g.phase === 'red', 'ไม่อยู่ในช่วงใบแดง');
+    need(pendingRed(g).length === 0, 'ยังวางใบแดงไม่ครบ');
+    var r = cur(g), counts = {};
+    r.eligible.forEach(function (id) {
+      var p = r.placements[id];
+      if (p.target !== null) { counts[p.target] = (counts[p.target] || 0) + 1; r.placed++; g.voters[id].cards--; g.voters[id].used++; r.spent.push(id); }
+      var how = p.flips ? 'ทอย ' + redFlipText(p.flips, r.order, g.names) + (p.edited ? ' · แก้เอง' : '') : 'เลือกเอง';
+      log(g, 'flip', g.voters[id].name + ' ใบแดง: ' + how + ' ⇒ ' + (p.target === null ? 'ไม่ใช้' : 'วางที่ ' + g.names[p.target]));
+    });
+    if (!r.redClosed) log(g, 'info', 'เปิดใบแดงพร้อมกัน: วาง ' + r.placed + ' ใบ จาก ' + r.eligible.length + ' คนที่มีใบ (ใบที่วางแล้วหมดสิทธิ์ถาวร ไม่ว่าผลจะเป็นอย่างไร)');
+    r.outcomes = r.pairs.map(function (p) { return judgePair(p, counts, r.threshold); });
+    r.outcomes.forEach(function (o, i) {
+      if (o.decided) log(g, 'decision', g.names[o.pair[o.loserIdx]] + ' ตกรอบ — ' + reasonText(o, g.names));
+      else { r.votePairs.push(i); log(g, 'info', g.names[o.pair[0]] + ' vs ' + g.names[o.pair[1]] + ': ' + (o.redClosed ? 'ปิดใบแดง → ต้องโหวต' : 'ใบแดง ' + o.cards[0] + ' : ' + o.cards[1] + ' → ' + (o.voteKind === 'tiebreak' ? 'ถึงเกณฑ์ทั้งคู่และเท่ากัน ต้องโหวตตัดสิน' : 'ไม่ถึงเกณฑ์ ต้องโหวต'))); }
+    });
+    if (r.votePairs.length) g.phase = 'vote'; else finalizeRound(g);
+  }
+  function pendingVoters(g) { var r = cur(g); return g.phase !== 'vote' ? [] : g.voters.filter(function (v) { return !(v.id in r.votes); }).map(function (v) { return v.id; }); }
+  /** choices: { pairIdx: 'L'|'R' } ต้องครบทุกคู่ที่ต้องโหวต (ห้ามงด) */
+  function submitVote(g, voterId, choices, info) {
+    need(g.phase === 'vote', 'ไม่อยู่ในช่วงโหวต');
+    var r = cur(g);
+    need(voterId >= 0 && voterId < g.voters.length, 'ไม่มีคนโหวตนี้');
+    need(!(voterId in r.votes), 'คนนี้โหวตไปแล้ว');
+    r.votePairs.forEach(function (pi) { need(choices[pi] === 'L' || choices[pi] === 'R', 'ห้ามงดออกเสียง: ต้องโหวตทุกคู่'); });
+    var c = {}; r.votePairs.forEach(function (pi) { c[pi] = choices[pi]; });
+    r.votes[voterId] = { choices: c, flips: (info && info.flips) || null, edited: !!(info && info.edited) };
+    if (g.logEnabled) {
+      var t = r.votePairs.map(function (pi) {
+        var p = r.pairs[pi], fl = info && info.flips ? info.flips[pi] : null;
+        var f = fl ? FACE[fl] + ((fl === 'H' ? 'L' : 'R') !== c[pi] ? '→แก้เองเป็น ' : '→') : '';
+        return f + 'ตัด ' + g.names[p[c[pi] === 'L' ? 0 : 1]];
+      }).join(' · ');
+      log(g, 'flip', g.voters[voterId].name + ' โหวต: ' + t + (info && info.flips ? '' : ' (เลือกเอง)'));
+    }
+  }
+  function closeVoting(g, rng) {
+    need(g.phase === 'vote', 'ไม่อยู่ในช่วงโหวต');
+    need(pendingVoters(g).length === 0, 'ห้ามงดออกเสียง: ยังโหวตไม่ครบทุกคน');
+    var r = cur(g);
+    r.votePairs.forEach(function (pi) {
+      var o = r.outcomes[pi], t = [0, 0];
+      g.voters.forEach(function (v) { t[r.votes[v.id].choices[pi] === 'L' ? 0 : 1]++; });
+      var d = decideVote(t, function () { return coin(rng); });
+      o.votes = t; o.loserIdx = d.loserIdx; o.tie = d.tie; o.coin = d.coin; o.decided = true;
+      o.method = o.voteKind === 'tiebreak' ? 'tiebreak-vote' : 'vote';
+      if (d.tie) log(g, 'flip', 'โหวตเสมอ ' + t[0] + ' : ' + t[1] + ' (' + g.names[o.pair[0]] + ' vs ' + g.names[o.pair[1]] + ') → ทอยเหรียญได้' + FACE[d.coin] + ' = ตัด' + (d.coin === 'H' ? 'อันซ้าย' : 'อันขวา'));
+      log(g, 'decision', g.names[o.pair[o.loserIdx]] + ' ตกรอบ — ' + reasonText(o, g.names));
+    });
+    finalizeRound(g);
+  }
+  function finalizeRound(g) {
+    var r = cur(g);
+    log(g, 'info', 'จบ' + r.name + ' · ยังมีใบแดง ' + g.voters.filter(function (v) { return v.cards > 0; }).length + ' คน');
+    g.remaining = r.outcomes.map(function (o) { return o.pair[1 - o.loserIdx]; });
+    if (r.bye !== null) g.remaining.push(r.bye);
+    g.lastBye = r.bye;
+    if (g.remaining.length === 1) { g.winner = g.remaining[0]; g.phase = 'done'; log(g, 'win', '🏆 ผู้ชนะ: ' + g.names[g.winner]); }
+    else g.phase = 'roundEnd';
+  }
+
+  function autoRedAll(g, rng) { var r = cur(g); pendingRed(g).forEach(function (id) { var s = simulateRedCard(r.order, rng); submitRed(g, id, s.target, { flips: s.flips }); }); }
+  function autoVoteAll(g, rng) {
+    var r = cur(g);
+    pendingVoters(g).forEach(function (id) {
+      var ch = {}, fl = {};
+      r.votePairs.forEach(function (pi) { var s = simulateVote(rng); ch[pi] = s.side; fl[pi] = s.flip; });
+      submitVote(g, id, ch, { flips: fl });
+    });
+  }
+  function step(g, rng) {
+    if (g.phase === 'ready' || g.phase === 'roundEnd') startRound(g, rng);
+    else if (g.phase === 'red') { autoRedAll(g, rng); revealRed(g); }
+    else if (g.phase === 'vote') { autoVoteAll(g, rng); closeVoting(g, rng); }
+  }
+  function playToEnd(g, rng) { var guard = 0; while (g.phase !== 'done') { step(g, rng); need(++guard < 1000, 'วนไม่จบ'); } return g; }
+
+  function simulateMany(cfg, n, rng) {
+    var R = roundCount(cfg.optionCount), s = { games: n, wins: [], byes: [], placed: [], holders: [], thresholds: [], closed: [], redDecided: [], pairs: [], tieVotes: 0 };
+    for (var i = 0; i < cfg.optionCount; i++) { s.wins.push(0); s.byes.push(0); }
+    for (var k = 0; k < R; k++) { s.placed.push(0); s.holders.push(0); s.thresholds.push(0); s.closed.push(0); s.redDecided.push(0); s.pairs.push(0); }
+    for (var gi = 0; gi < n; gi++) {
+      var g = playToEnd(createGame(cfg, { log: false }), rng);
+      s.wins[g.winner]++;
+      g.rounds.forEach(function (r, ri) {
+        s.placed[ri] += r.placed; s.holders[ri] += r.cardsLeft; s.thresholds[ri] += r.threshold; if (r.redClosed) s.closed[ri]++; s.pairs[ri] += r.pairs.length;
+        if (r.bye !== null) s.byes[r.bye]++;
+        r.outcomes.forEach(function (o) { if (o.method === 'red' || o.method === 'red-both') s.redDecided[ri]++; if (o.tie) s.tieVotes++; });
+      });
+    }
+    return s;
+  }
+
+  return { FACE: FACE, MAX_OPTIONS: MAX_OPTIONS, roundSizes: roundSizes, mulberry32: mulberry32, coin: coin, shuffle: shuffle, roundCount: roundCount, roundName: roundName,
+    computeThreshold: computeThreshold, defaultConfig: defaultConfig, validateConfig: validateConfig, makePairs: makePairs,
+    tossUse: tossUse, tossTarget: tossTarget, simulateRedCard: simulateRedCard, simulateVote: simulateVote, judgePair: judgePair, decideVote: decideVote,
+    reasonText: reasonText, redFlipText: redFlipText, createGame: createGame, current: cur, startRound: startRound, pendingRed: pendingRed,
+    submitRed: submitRed, revealRed: revealRed, pendingVoters: pendingVoters, submitVote: submitVote, closeVoting: closeVoting,
+    autoRedAll: autoRedAll, autoVoteAll: autoVoteAll, step: step, playToEnd: playToEnd, simulateMany: simulateMany };
+})();
+if (typeof module !== 'undefined') module.exports = RC;
+</script>
+
+<!-- ============================================================
+     LIVE — ขั้นตอนเกมจริง (สมัคร → คัดตัวเลือก → เล่น) ไม่ผูกกับ UI/ฐานข้อมูล
+     ============================================================ -->
+<script id="live">
+var Live = (function () {
+  'use strict';
+  function need(c, m) { if (!c) throw new Error(m); }
+  function clean(s) { return String(s == null ? '' : s).trim().replace(/\s+/g, ' '); }
+  /** ใช้เทียบชื่อซ้ำ: ไม่สนตัวพิมพ์และช่องว่างทั้งหมด ("ส้มตำ" = "ส้ม ตำ") */
+  function norm(s) { return clean(s).toLowerCase().replace(/\s/g, ''); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function newGame(title, adminUid) {
+    return { title: clean(title) || 'ห้องโหวต', admin: adminUid, status: 'register', createdAt: Date.now(),
+      groups: [], options: [], roster: [], removed: [], remaining: [], totalRounds: 0,
+      rounds: [], round: null, lastBye: null, winner: null, log: [] };
+  }
+  function log(game, type, text) { game.log.push({ n: game.log.length + 1, round: game.round ? game.round.name : '-', type: type, text: text }); }
+
+  /** ชื่อซ้ำแบบตรงตัว (ไม่สนช่องว่าง/ตัวพิมพ์) รวมกลุ่มให้อัตโนมัติ — ที่เหลือกรรมการรวมเอง */
+  function autoGroups(players) {
+    var map = {}, groups = [];
+    players.forEach(function (p) {
+      var t = clean(p.suggestion); if (!t) return;
+      var k = norm(t);
+      if (!map[k]) { map[k] = { id: 'g' + (groups.length + 1), name: t, include: true, members: [] }; groups.push(map[k]); }
+      map[k].members.push({ uid: p.uid, text: t });
+    });
+    return groups;
+  }
+  function nextGroupId(groups) { var m = 0; groups.forEach(function (g) { m = Math.max(m, +g.id.slice(1) || 0); }); return 'g' + (m + 1); }
+  function mergeGroups(groups, fromId, intoId) {
+    need(fromId !== intoId, 'รวมกับตัวเองไม่ได้');
+    var gs = clone(groups), from = gs.filter(function (g) { return g.id === fromId; })[0], into = gs.filter(function (g) { return g.id === intoId; })[0];
+    need(from && into, 'ไม่พบกลุ่ม');
+    into.members = into.members.concat(from.members);
+    return gs.filter(function (g) { return g.id !== fromId; });
+  }
+  function addGroup(groups, name) {
+    need(clean(name), 'ชื่อตัวเลือกห้ามว่าง');
+    var gs = clone(groups); gs.push({ id: nextGroupId(gs), name: clean(name), include: true, members: [] }); return gs;
+  }
+  function finalErrors(groups) {
+    var inc = groups.filter(function (g) { return g.include; }), e = [], seen = {};
+    if (inc.length < 2) e.push('ต้องมีตัวเลือกที่เข้าแข่งอย่างน้อย 2 ตัว (ตอนนี้ ' + inc.length + ')');
+    if (inc.length > RC.MAX_OPTIONS) e.push('เลือกเข้าแข่งได้สูงสุด ' + RC.MAX_OPTIONS + ' ตัว (ตอนนี้ ' + inc.length + ') — เอาเครื่องหมายถูกออกให้เหลือ ' + RC.MAX_OPTIONS);
+    inc.forEach(function (g) {
+      if (!clean(g.name)) { e.push('มีตัวเลือกที่ชื่อว่าง'); return; }
+      var k = norm(g.name); if (seen[k]) e.push('ชื่อซ้ำกัน: "' + clean(g.name) + '" — รวมกลุ่มหรือเปลี่ยนชื่อให้ต่างกัน'); seen[k] = 1;
+    });
+    return e;
+  }
+  function active(game) { return game.roster.filter(function (u) { return game.removed.indexOf(u) < 0; }); }
+
+  /** players: เรียงตามเวลาสมัคร — ทุกคนที่สมัครไว้ (ที่ไม่ถูกลบ) เป็นคนโหวต */
+  function startPlay(game, players) {
+    need(game.status === 'review', 'ต้องอยู่ในขั้นคัดตัวเลือก');
+    var errs = finalErrors(game.groups); need(!errs.length, errs.join(' / '));
+    need(players.length >= 1, 'ยังไม่มีคนโหวต');
+    var inc = game.groups.filter(function (g) { return g.include; });
+    game.options = inc.map(function (g, i) { return { id: i, name: clean(g.name) }; });
+    game.roster = players.map(function (p) { return p.uid; });
+    game.removed = [];
+    game.remaining = game.options.map(function (o) { return o.id; });
+    game.totalRounds = RC.roundCount(game.options.length);
+    game.rounds = []; game.round = null; game.lastBye = null; game.winner = null; game.status = 'play';
+    log(game, 'round', 'เริ่มเกม: ' + game.options.length + ' ตัวเลือก · คนโหวต ' + game.roster.length + ' คน · ' + game.totalRounds + ' รอบ');
+    return { spent: [] };
+  }
+  function names(game) { return game.options.map(function (o) { return o.name; }); }
+
+  function startRound(game, priv, rng) {
+    need(game.status === 'play', 'เกมยังไม่เริ่มหรือจบแล้ว');
+    need(!game.round || game.round.phase === 'end', 'รอบปัจจุบันยังไม่จบ');
+    var idx = game.rounds.length, mp = RC.makePairs(game.remaining, rng, game.lastBye);
+    var holders = active(game).filter(function (u) { return priv.spent.indexOf(u) < 0; });
+    var n = game.remaining.length, thr = RC.computeThreshold(holders.length, n);
+    var r = { index: idx, name: RC.roundName(idx, game.totalRounds),
+      pairs: mp.pairs.map(function (p) { return { l: p[0], r: p[1] }; }), order: [].concat.apply([], mp.pairs),
+      bye: mp.bye, fromBye: game.lastBye, cardsLeft: holders.length, optionsInRound: n, threshold: thr, redClosed: thr < 1,
+      phase: 'red', submitted: [], outcomes: null, votePairs: [], placed: 0 };
+    game.round = r;
+    var nm = names(game);
+    log(game, 'round', 'เริ่ม' + r.name + ' — จับคู่: ' + r.pairs.map(function (p) { return nm[p.l] + ' vs ' + nm[p.r]; }).join(' | '));
+    if (r.fromBye !== null) log(game, 'info', nm[r.fromBye] + ' ได้บายรอบก่อน → อยู่คู่ที่ 1');
+    if (r.bye !== null) log(game, 'decision', 'จำนวนคี่ → ' + nm[r.bye] + ' ได้บาย ผ่านรอบนี้โดยไม่ต้องแข่ง');
+    log(game, 'info', 'เกณฑ์ใบแดง = ใบแดงที่เหลือ ' + r.cardsLeft + ' ÷ ตัวเลือก ' + n + ' ปัดเศษทิ้ง = ' + thr + (r.redClosed ? ' → ปิดใบแดงรอบนี้ ทุกคู่ไปโหวต' : ' ใบ'));
+    if (r.redClosed) {
+      r.outcomes = r.pairs.map(function (p) { return RC.judgePair([p.l, p.r], {}, 0); });
+      r.votePairs = r.pairs.map(function (_, i) { return i; });
+      r.phase = 'vote';
+    }
+    return r;
+  }
+  /** คนในรายชื่อที่ยังอยู่ ที่ส่งแล้วในรอบปัจจุบัน */
+  function progress(game, docs) {
+    var r = game.round, a = active(game), seen = {};
+    docs.forEach(function (d) { if (d.round === r.index && a.indexOf(d.uid) >= 0) seen[d.uid] = 1; });
+    return a.filter(function (u) { return seen[u]; });
+  }
+  function waitingFor(game, docs) { var p = progress(game, docs); return active(game).filter(function (u) { return p.indexOf(u) < 0; }); }
+
+  /** เปิดใบแดง: นับเฉพาะคนที่ยังมีใบ, วางแล้วหมดสิทธิ์ทั้งเกม */
+  function revealRed(game, priv, redDocs) {
+    var r = game.round; need(r && r.phase === 'red', 'ไม่อยู่ในขั้นใบแดง');
+    need(!waitingFor(game, redDocs).length, 'ยังส่งไม่ครบทุกคน');
+    var a = active(game), counts = {}, placed = 0, nm = names(game);
+    redDocs.forEach(function (d) {
+      if (d.round !== r.index || a.indexOf(d.uid) < 0) return;
+      if (d.target === null || d.target === undefined) return;
+      if (priv.spent.indexOf(d.uid) >= 0) return;          // ไม่มีใบแล้ว
+      if (r.order.indexOf(d.target) < 0) return;            // วางบนตัวที่ไม่อยู่ในคู่ (เช่น บาย)
+      counts[d.target] = (counts[d.target] || 0) + 1; placed++; priv.spent.push(d.uid);
+    });
+    r.placed = placed;
+    r.outcomes = r.pairs.map(function (p) { return RC.judgePair([p.l, p.r], counts, r.threshold); });
+    log(game, 'info', 'เปิดใบแดงพร้อมกัน: มีคนใช้ใบแดง ' + placed + ' ใบ');
+    r.votePairs = [];
+    r.outcomes.forEach(function (o, i) {
+      if (o.decided) log(game, 'decision', nm[o.pair[o.loserIdx]] + ' ตกรอบ — ' + RC.reasonText(o, nm));
+      else r.votePairs.push(i);
+    });
+    if (r.votePairs.length) { r.phase = 'vote'; r.submitted = []; } else finalize(game);
+  }
+  /** ปิดโหวต: ทุกคนต้องโหวตครบ, คะแนนมากกว่าตกรอบ, เสมอทอยเหรียญ (หัว = ซ้ายตก) */
+  function closeVote(game, voteDocs, rng) {
+    var r = game.round; need(r && r.phase === 'vote', 'ไม่อยู่ในขั้นโหวต');
+    need(!waitingFor(game, voteDocs).length, 'ยังโหวตไม่ครบทุกคน');
+    var a = active(game), nm = names(game);
+    var mine = voteDocs.filter(function (d) { return d.round === r.index && a.indexOf(d.uid) >= 0; });
+    r.votePairs.forEach(function (pi) {
+      var o = r.outcomes[pi], t = [0, 0];
+      mine.forEach(function (d) { var c = d.choices && d.choices[pi]; if (c === 'L') t[0]++; else if (c === 'R') t[1]++; });
+      var dv = RC.decideVote(t, function () { return RC.coin(rng); });
+      o.votes = t; o.loserIdx = dv.loserIdx; o.tie = dv.tie; o.coin = dv.coin; o.decided = true;
+      o.method = o.voteKind === 'tiebreak' ? 'tiebreak-vote' : 'vote';
+      if (dv.tie) log(game, 'info', 'โหวตเสมอ ' + t[0] + ' : ' + t[1] + ' (' + nm[o.pair[0]] + ' vs ' + nm[o.pair[1]] + ') → ทอยเหรียญได้' + RC.FACE[dv.coin]);
+      log(game, 'decision', nm[o.pair[o.loserIdx]] + ' ตกรอบ — ' + RC.reasonText(o, nm));
+    });
+    finalize(game);
+  }
+  function finalize(game) {
+    var r = game.round;
+    game.remaining = r.outcomes.map(function (o) { return o.pair[1 - o.loserIdx]; });
+    if (r.bye !== null) game.remaining.push(r.bye);
+    game.lastBye = r.bye; r.phase = 'end'; r.submitted = [];
+    game.rounds.push(clone(r));
+    if (game.remaining.length === 1) { game.winner = game.remaining[0]; game.status = 'done'; log(game, 'win', '🏆 ผู้ชนะ: ' + names(game)[game.winner]); }
+  }
+  function removePlayer(game, uid, name) {
+    need(game.roster.indexOf(uid) >= 0, 'ไม่อยู่ในรายชื่อ');
+    if (game.removed.indexOf(uid) < 0) game.removed.push(uid);
+    log(game, 'info', 'กรรมการนำ ' + (name || 'ผู้โหวต') + ' ออกจากรายชื่อ');
+  }
+  return { clean: clean, norm: norm, clone: clone, newGame: newGame, autoGroups: autoGroups, mergeGroups: mergeGroups, addGroup: addGroup,
+    finalErrors: finalErrors, active: active, startPlay: startPlay, names: names, startRound: startRound, progress: progress,
+    waitingFor: waitingFor, revealRed: revealRed, closeVote: closeVote, removePlayer: removePlayer };
+})();
+if (typeof module !== 'undefined') module.exports = Live;
+</script>
+
+<!-- ============================================================
+     TESTS — เปิด ?test=1 เพื่อรัน
+     ============================================================ -->
+<script id="tests">
+function defineLiveTests(RC, Live) {
+  function eq(a, b, m) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error((m || 'ไม่เท่ากัน') + ': ได้ ' + JSON.stringify(a) + ' คาด ' + JSON.stringify(b)); }
+  function ok(c, m) { if (!c) throw new Error(m || 'assert ล้ม'); }
+  function throws(fn, m) { var t = false; try { fn(); } catch (e) { t = true; } if (!t) throw new Error(m || 'ควร error'); }
+  function P(n, sugg) { var o = []; for (var i = 0; i < n; i++) o.push({ uid: 'u' + i, name: 'คน ' + (i + 1), suggestion: sugg ? sugg[i] || '' : 'ตัวเลือก ' + (i % 8 + 1) }); return o; }
+  function review(players, groups) { var g = Live.newGame('t', 'admin'); g.status = 'review'; g.groups = groups || Live.autoGroups(players); return g; }
+  function redAll(game, fn) { return Live.active(game).map(function (u) { return { uid: u, round: game.round.index, target: fn(u) }; }); }
+  function voteAll(game, fn) { return Live.active(game).map(function (u) { var c = {}; game.round.votePairs.forEach(function (pi) { c[pi] = fn(u, pi); }); return { uid: u, round: game.round.index, choices: c }; }); }
+  function json(o) { return JSON.parse(JSON.stringify(o)); }   // จำลองการเก็บลงฐานข้อมูล
+
+  return [
+    ['รวมชื่อซ้ำแบบตรงตัวอัตโนมัติ (ไม่สนช่องว่าง/ตัวพิมพ์) และข้ามคนที่ไม่เสนอ', function () {
+      var g = Live.autoGroups(P(5, ['Pizza', '  pizza ', '', 'ส้มตำ', 'ส้ม  ตำ']));
+      eq(g.length, 2); eq(g[0].members.length, 2); eq(g[1].name, 'ส้มตำ'); eq(g[1].members.map(function (m) { return m.uid; }), ['u3', 'u4']);
+    }],
+    ['กรรมการรวมกลุ่มที่ความหมายซ้ำ / เพิ่มตัวเลือกเอง', function () {
+      var g = Live.autoGroups(P(3, ['ข้าวมันไก่', 'ข้าวมันไก่ต้ม', 'ส้มตำ']));
+      g = Live.mergeGroups(g, 'g2', 'g1'); eq(g.length, 2); eq(g[0].members.length, 2);
+      g = Live.addGroup(g, ' ก๋วยเตี๋ยว '); eq(g[2].name, 'ก๋วยเตี๋ยว'); eq(g[2].id, 'g4');
+      throws(function () { Live.mergeGroups(g, 'g1', 'g1'); });
+    }],
+    ['ตรวจรายชื่อสุดท้าย: 2–8 ตัว ห้ามชื่อว่าง ห้ามชื่อซ้ำ', function () {
+      var g = Live.autoGroups(P(10, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']));
+      ok(Live.finalErrors(g).some(function (e) { return e.indexOf('สูงสุด') >= 0; }), 'เกิน 8');
+      g[8].include = false; g[9].include = false; eq(Live.finalErrors(g), []);
+      g[1].name = ' A '; ok(Live.finalErrors(g).some(function (e) { return e.indexOf('ชื่อซ้ำ') >= 0; }), 'ชื่อซ้ำหลังเปลี่ยนชื่อ');
+      g[1].name = ''; ok(Live.finalErrors(g).length > 0, 'ชื่อว่าง');
+      ok(Live.finalErrors(Live.autoGroups(P(1, ['x']))).length > 0, 'น้อยกว่า 2');
+    }],
+    ['เริ่มเกม: ตัวเลือกเฉพาะที่ติ๊ก, คนโหวต = ทุกคนที่สมัคร, เกณฑ์รอบแรกตามสูตร', function () {
+      var ps = P(16), g = review(ps), priv = Live.startPlay(g, ps);
+      eq(g.options.length, 8); eq(g.roster.length, 16); eq(g.status, 'play'); eq(priv.spent, []);
+      Live.startRound(g, priv, RC.mulberry32(1));
+      eq([g.round.cardsLeft, g.round.optionsInRound, g.round.threshold], [16, 8, 2]);
+    }],
+    ['ต้องรอครบทุกคน / กรรมการนำคนออกแล้วไปต่อได้', function () {
+      var ps = P(4, ['a', 'b', 'c', 'd']), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(2));
+      var docs = redAll(g, function () { return null; }).slice(0, 3);
+      eq(Live.waitingFor(g, docs), ['u3']);
+      throws(function () { Live.revealRed(g, priv, docs); }, 'เปิดก่อนครบไม่ได้');
+      Live.removePlayer(g, 'u3', 'คน 4'); eq(Live.waitingFor(g, docs), []);
+      Live.revealRed(g, priv, docs); eq(g.round.phase, 'vote');
+    }],
+    ['เปิดใบแดง: นับเฉพาะคนที่ยังมีใบ ไม่นับรอบอื่น/คนที่ถูกนำออก/ตัวที่ได้บาย', function () {
+      var ps = P(8, ['a', 'b', 'c', 'd', 'e']), g = review(ps), priv = Live.startPlay(g, ps);   // 5 ตัวเลือก → มีบาย
+      Live.startRound(g, priv, RC.mulberry32(3));
+      var r = g.round, A = r.pairs[0].l;
+      eq(r.threshold, 1, '⌊8÷5⌋ = 1');
+      priv.spent.push('u7');                                    // สมมติ u7 ใช้ใบไปแล้ว
+      var docs = redAll(g, function (u) { return u === 'u0' ? A : u === 'u7' ? A : u === 'u1' ? r.bye : null; });
+      docs.push({ uid: 'u2', round: 99, target: A });             // ผิดรอบ
+      Live.revealRed(g, priv, docs);
+      eq(r.outcomes[0].cards, [1, 0]); eq(r.placed, 1); eq(priv.spent.sort(), ['u0', 'u7']);
+      eq(r.outcomes[0].method, 'red', 'ถึงเกณฑ์ 1 ใบ → ตก');
+    }],
+    ['ปิดโหวต: คะแนนมากกว่าตก, เสมอทอยเหรียญ, ไม่นับคนที่ถูกนำออก', function () {
+      var ps = P(4, ['a', 'b']), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(4));
+      Live.revealRed(g, priv, redAll(g, function () { return null; }));
+      eq(g.round.votePairs, [0]);
+      var v = voteAll(g, function (u) { return u === 'u0' || u === 'u1' ? 'L' : 'R'; });   // 2:2
+      Live.closeVote(json(g), v, function () { return 0.1; });
+      var g2 = json(g); Live.closeVote(g2, v, function () { return 0.1; });
+      ok(g2.rounds[0].outcomes[0].tie, 'ต้องเสมอ'); eq(g2.rounds[0].outcomes[0].loserIdx, 0, 'หัว = ซ้ายตก');
+      Live.removePlayer(g, 'u3', 'x');   // เหลือ 2:1 → ซ้ายตก ไม่ต้องทอย
+      Live.closeVote(g, v, function () { throw new Error('ไม่ควรทอย'); });
+      eq(g.rounds[0].outcomes[0].votes, [2, 1]); eq(g.status, 'done');
+    }],
+    ['ใบแดงใช้ได้ครั้งเดียว: รอบถัดไปเกณฑ์คิดจากใบที่เหลือ และใบซ้ำไม่ถูกนับ', function () {
+      var ps = P(12, ['a', 'b', 'c', 'd']), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(5));
+      var A = g.round.pairs[0].l;
+      Live.revealRed(g, priv, redAll(g, function (u) { return ['u0', 'u1', 'u2', 'u3', 'u4'].indexOf(u) >= 0 ? A : null; }));
+      eq(g.round.outcomes[0].method, 'red'); eq(priv.spent.length, 5);
+      Live.closeVote(g, voteAll(g, function () { return 'L'; }), Math.random);
+      Live.startRound(g, priv, RC.mulberry32(6));
+      eq([g.round.cardsLeft, g.round.threshold], [7, 3], '⌊7÷2⌋');
+      var B = g.round.pairs[0].l;
+      Live.revealRed(g, priv, redAll(g, function (u) { return u === 'u0' || u === 'u1' || u === 'u5' ? B : null; }));
+      eq(g.round.outcomes[0].cards[0], 1, 'u0/u1 ไม่มีใบแล้ว นับแค่ u5');
+    }],
+    ['เกณฑ์ได้ 0 → ปิดใบแดง ข้ามไปโหวตทันที', function () {
+      var ps = P(3), g = review(ps, Live.autoGroups(P(4, ['a', 'b', 'c', 'd']))), priv = Live.startPlay(g, ps);   // 3 คน 4 ตัวเลือก → ⌊3÷4⌋ = 0
+      Live.startRound(g, priv, RC.mulberry32(7));
+      ok(g.round.redClosed); eq(g.round.phase, 'vote'); eq(g.round.votePairs, [0, 1]);
+    }],
+    ['จำลองเกมจริง 2,000 เกม (ผ่าน JSON ทุกขั้น): มีผู้ชนะ 1 เสมอ และบัญชีใบแดงถูก', function () {
+      var rng = RC.mulberry32(99);
+      for (var k = 0; k < 2000; k++) {
+        var nOpt = 2 + k % 7, nP = 1 + Math.floor(rng() * 20), sug = [];
+        for (var i = 0; i < nOpt; i++) sug.push('opt' + i);
+        var ps = P(Math.max(nP, nOpt), sug).slice(0, Math.max(nP, nOpt)), g = review(ps), priv = Live.startPlay(g, ps);
+        var guard = 0;
+        while (g.status === 'play') {
+          need(++guard < 50);
+          if (!g.round || g.round.phase === 'end') { Live.startRound(g, priv, rng); g = json(g); priv = json(priv); continue; }
+          if (k % 5 === 0 && Live.active(g).length > 1 && rng() < 0.1) Live.removePlayer(g, Live.active(g)[0], 'x');
+          if (g.round.phase === 'red') {
+            var ord = g.round.order;
+            Live.revealRed(g, priv, redAll(g, function () { return rng() < 0.5 ? ord[Math.floor(rng() * ord.length)] : null; }));
+          } else Live.closeVote(g, voteAll(g, function () { return rng() < 0.5 ? 'L' : 'R'; }), rng);
+          g = json(g); priv = json(priv);
+        }
+        ok(g.status === 'done' && g.remaining.length === 1 && g.winner === g.remaining[0], 'ต้องเหลือ 1');
+        eq(g.rounds.length, g.totalRounds);
+        ok(priv.spent.length === new Set(priv.spent).size, 'ใบแดงถูกหักซ้ำ');
+        eq(priv.spent.length, g.rounds.reduce(function (s, r) { return s + r.placed; }, 0), 'ใช้ไป = วางรวม');
+        g.rounds.forEach(function (r) { eq(r.threshold, Math.floor(r.cardsLeft / r.optionsInRound)); });
+      }
+      function need(c) { if (!c) throw new Error('วนไม่จบ'); }
+    }]
+  ];
+}
+function runLiveTests(RC, Live) {
+  var a = defineLiveTests(RC, Live).map(function (t) { return { name: '[live] ' + t[0], fn: t[1] }; });
+  var b = (typeof defineTests === 'function' ? defineTests(RC) : []).map(function (t) { return { name: '[กติกา] ' + t[0], fn: t[1] }; });
+  return a.concat(b).map(function (t) { try { t.fn(); return { name: t.name, pass: true }; } catch (e) { return { name: t.name, pass: false, error: e.message }; } });
+}
+function defineTests(RC) {
+  function eq(a, b, m) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error((m || 'ไม่เท่ากัน') + ': ได้ ' + JSON.stringify(a) + ' คาด ' + JSON.stringify(b)); }
+  function ok(c, m) { if (!c) throw new Error(m || 'assert ล้ม'); }
+  function throws(fn, m) { var t = false; try { fn(); } catch (e) { t = true; } if (!t) throw new Error(m || 'ควร error แต่ไม่ error'); }
+  function constRng(v) { return function () { return v; }; }
+  // เกม 4 ตัวเลือก (2 รอบ) — เกณฑ์รอบแรก = ⌊voters ÷ 4⌋
+  function setup(voters, expectThr) {
+    var c = RC.defaultConfig(); c.optionCount = 4; c.voters = voters;
+    var g = RC.createGame(c); RC.startRound(g, RC.mulberry32(7));
+    if (expectThr !== undefined) eq(RC.current(g).threshold, expectThr, 'เกณฑ์รอบแรก');
+    return g;
+  }
+  // plan: [[voterId, target|null], ...] คนที่ไม่อยู่ใน plan = ไม่ใช้
+  function place(g, plan) {
+    var m = {}; plan.forEach(function (p) { m[p[0]] = p[1]; });
+    RC.pendingRed(g).forEach(function (id) { RC.submitRed(g, id, id in m ? m[id] : null); });
+    RC.revealRed(g);
+  }
+  function voteAll(g, fn) { RC.pendingVoters(g).forEach(function (id) { var ch = {}; RC.current(g).votePairs.forEach(function (pi) { ch[pi] = fn(pi, id); }); RC.submitVote(g, id, ch); }); }
+  function range(a, b) { var o = []; for (var i = a; i < b; i++) o.push(i); return o; }
+
+  return [
+    ['สูตรเกณฑ์ = ใบแดงที่เหลือ ÷ ตัวเลือกในรอบ ปัดเศษทิ้ง', function () {
+      eq(RC.computeThreshold(16, 8), 2); eq(RC.computeThreshold(7, 4), 1); eq(RC.computeThreshold(15, 4), 3);
+      eq(RC.computeThreshold(16, 5), 3, 'รอบที่มีบายนับตัวที่ได้บายด้วย'); eq(RC.computeThreshold(1, 2), 0);
+      var g = RC.createGame(RC.defaultConfig()); RC.startRound(g, RC.mulberry32(1));
+      var r = RC.current(g); eq([r.cardsLeft, r.optionsInRound, r.threshold], [16, 8, 2], 'ค่าเริ่มต้นรอบแรก = ⌊16÷8⌋ = 2');
+      var c = RC.defaultConfig(); c.optionCount = 5; g = RC.createGame(c); RC.startRound(g, RC.mulberry32(1));
+      eq(RC.current(g).threshold, 3, '5 ตัวเลือก (2 คู่ + บาย) → ⌊16÷5⌋ = 3');
+    }],
+    ['เกณฑ์รอบถัดไปคิดจากใบแดงที่เหลือจริง', function () {
+      var g = setup(12, 3), r = RC.current(g), A = r.pairs[0][0];
+      place(g, [[0, A], [1, A], [2, A], [3, A], [4, A]]);   // ใช้ไป 5 ใบ เหลือ 7
+      voteAll(g, function () { return 'L'; }); RC.closeVoting(g, constRng(0.1));
+      RC.startRound(g, RC.mulberry32(2)); var r2 = RC.current(g);
+      eq([r2.cardsLeft, r2.optionsInRound, r2.threshold], [7, 2, 3], '⌊7 ÷ 2⌋ = 3');
+    }],
+    ['เกณฑ์ได้ 0 → ปิดใบแดงรอบนั้น: ห้ามวาง ทุกคู่ไปโหวต', function () {
+      var g = setup(3, 0), r = RC.current(g);           // ⌊3 ÷ 4⌋ = 0
+      ok(r.redClosed, 'ต้องปิดใบแดง'); eq(r.eligible, []); eq(g.phase, 'vote', 'ข้ามไปโหวตเลย');
+      eq(r.votePairs, [0, 1]); ok(r.outcomes.every(function (o) { return o.redClosed && !o.decided; }));
+      throws(function () { RC.submitRed(g, 0, r.order[0]); }, 'ต้องวางไม่ได้');
+      voteAll(g, function () { return 'L'; }); RC.closeVoting(g, constRng(0.1));
+      ok(g.voters.every(function (v) { return v.cards === 1; }), 'ไม่มีใครเสียใบ');
+      ok(RC.reasonText(r.outcomes[0], g.names).indexOf('ปิดใบแดง') === 0);
+    }],
+    ['ใบไม่ถึงเกณฑ์ → ไปโหวต (ใบที่วางหมดสิทธิ์แล้ว)', function () {
+      var g = setup(12, 3), r = RC.current(g), A = r.pairs[0][0];
+      place(g, [[0, A], [1, A]]);               // 2 ใบ < เกณฑ์ 3
+      var o = r.outcomes[0];
+      ok(!o.decided && o.voteKind === 'normal', 'ต้องยังไม่ตัดสิน');
+      eq(r.votePairs, [0, 1]);
+      eq(RC.pendingVoters(g).length, 12, 'ทุกคนต้องโหวต รวมคนที่วางใบแดงแล้ว');
+      voteAll(g, function () { return 'L'; });   // ทุกคนตัด A
+      RC.closeVoting(g, constRng(0.1));
+      eq(o.pair[o.loserIdx], A, 'A ต้องแพ้โหวต'); eq(o.method, 'vote');
+      eq(r.spent.sort(), [0, 1]); eq(g.voters[0].cards, 0); eq(g.voters[1].cards, 0); eq(g.voters[2].cards, 1, 'คนไม่วางยังมีใบ');
+    }],
+    ['ถึงเกณฑ์อันเดียว → อันนั้นตก', function () {
+      var g = setup(12, 3), r = RC.current(g), A = r.pairs[0][0], B = r.pairs[0][1];
+      place(g, [[0, A], [1, A], [2, A], [3, B]]);
+      var o = r.outcomes[0];
+      ok(o.decided, 'ต้องตัดสินด้วยใบแดง'); eq(o.method, 'red'); eq(o.pair[o.loserIdx], A); eq(o.cards, [3, 1]);
+      eq(r.votePairs, [1], 'โหวตเฉพาะคู่ที่ 2');
+      voteAll(g, function () { return 'R'; }); RC.closeVoting(g, constRng(0.1));
+      eq(r.spent.sort(), [0, 1, 2, 3]); eq(g.voters[3].cards, 0, 'วางบนอันที่ไม่ถึงเกณฑ์ก็หมดสิทธิ์');
+    }],
+    ['ถึงเกณฑ์ทั้งคู่และไม่เท่ากัน → อันที่ได้มากกว่าตก', function () {
+      var g = setup(8, 2), r = RC.current(g), A = r.pairs[0][0], B = r.pairs[0][1];
+      place(g, [[0, A], [1, A], [2, A], [3, B], [4, B]]);
+      var o = r.outcomes[0];
+      eq(o.method, 'red-both'); eq(o.pair[o.loserIdx], A); eq(o.reached, [true, true]);
+      voteAll(g, function () { return 'L'; }); RC.closeVoting(g, constRng(0.1));
+      eq(r.spent.sort(), [0, 1, 2, 3, 4]); eq(r.votePairs, [1], 'คู่ที่ 1 ไม่ต้องโหวต');
+    }],
+    ['ถึงเกณฑ์ทั้งคู่และเท่ากัน → โหวตตัดสิน', function () {
+      var g = setup(8, 2), r = RC.current(g), A = r.pairs[0][0], B = r.pairs[0][1];
+      place(g, [[0, A], [1, A], [2, B], [3, B]]);
+      var o = r.outcomes[0];
+      ok(!o.decided && o.voteKind === 'tiebreak', 'ต้องไปโหวตตัดสิน');
+      voteAll(g, function (pi, id) { return pi === 0 ? (id < 5 ? 'R' : 'L') : 'L'; }); // 5:3 ตัด B
+      RC.closeVoting(g, constRng(0.1));
+      eq(o.method, 'tiebreak-vote'); eq(o.pair[o.loserIdx], B); eq(o.votes, [3, 5]);
+      eq(r.spent.sort(), [0, 1, 2, 3]);
+    }],
+    ['ใบแดงใช้ได้ครั้งเดียวทั้งเกม: วางแล้ววางอีกไม่ได้ ไม่ว่าผลเป็นอย่างไร', function () {
+      var g = setup(12, 3), r = RC.current(g), A = r.pairs[0][0], B = r.pairs[0][1];
+      place(g, [[0, A], [1, A], [2, A], [3, B]]);
+      voteAll(g, function () { return 'L'; }); RC.closeVoting(g, constRng(0.1));
+      RC.startRound(g, RC.mulberry32(3));
+      var r2 = RC.current(g);
+      eq(r2.eligible.sort(function (a, b) { return a - b; }), range(4, 12), 'คน 0-3 วางไปแล้ว (รวมคน 3 ที่วางบนอันที่ไม่ถึงเกณฑ์)');
+      throws(function () { RC.submitRed(g, 3, r2.order[0]); }, 'คน 3 ต้องวางไม่ได้');
+      throws(function () { RC.submitRed(g, 0, r2.order[0]); }, 'คนไม่มีใบต้องวางไม่ได้');
+    }],
+    ['โหวตเสมอ → ทอยเหรียญ หัว=ตัดซ้าย ก้อย=ตัดขวา', function () {
+      [[0.1, 0], [0.9, 1]].forEach(function (c) {
+        var g = setup(4, 1), r = RC.current(g);
+        place(g, []);
+        voteAll(g, function (pi, id) { return id < 2 ? 'L' : 'R'; }); // 2:2 ทุกคู่
+        RC.closeVoting(g, constRng(c[0]));
+        r.outcomes.forEach(function (o) { ok(o.tie, 'ต้องเสมอ'); eq(o.loserIdx, c[1]); eq(o.coin, c[1] ? 'T' : 'H'); });
+        ok(g.log.some(function (l) { return l.text.indexOf('โหวตเสมอ') >= 0; }), 'ต้องมีบันทึกการทอย');
+      });
+      eq(RC.decideVote([3, 3], function () { return 'H'; }), { loserIdx: 0, tie: true, coin: 'H' });
+      eq(RC.decideVote([5, 3], function () { throw new Error('ไม่ควรทอย'); }).loserIdx, 0);
+    }],
+    ['ห้ามงดออกเสียง / วางใบแดงผิดกติกาไม่ได้', function () {
+      var g = setup(4, 1), r = RC.current(g);
+      throws(function () { RC.submitRed(g, 0, 99); }, 'วางบนตัวเลือกที่ไม่มี');
+      RC.submitRed(g, 0, null); throws(function () { RC.submitRed(g, 0, null); }, 'วางซ้ำ');
+      throws(function () { RC.revealRed(g); }, 'เปิดก่อนครบ');
+      place(g, []);
+      throws(function () { RC.submitVote(g, 0, { 0: 'L' }); }, 'โหวตไม่ครบทุกคู่');
+      throws(function () { RC.closeVoting(g, Math.random); }, 'ปิดโหวตก่อนครบคน');
+    }],
+    ['ทอยใบแดงแบ่งครึ่ง: จำนวนครั้งและผลถูกต้อง', function () {
+      var order = range(0, 8);
+      eq(RC.simulateRedCard(order, constRng(0.9)).target, null, 'ก้อยแรก = ไม่ใช้');
+      eq(RC.tossUse(constRng(0.1)).use, true, 'ขั้น 1.1 หัว = ใช้'); eq(RC.tossUse(constRng(0.9)).use, false, 'ขั้น 1.1 ก้อย = ไม่ใช้');
+      var t12 = RC.tossTarget(order, constRng(0.9)); eq(t12.target, 7, 'ขั้น 1.2 ก้อยตลอด = ตัวสุดท้าย'); eq(t12.flips.length, 3);
+      var all = RC.simulateRedCard(order, constRng(0.1)); eq(all.target, 0); eq(all.flips.length, 4);
+      var seq = [0.1, 0.9, 0.9, 0.9], i = 0; eq(RC.simulateRedCard(order, function () { return seq[i++]; }).target, 7);
+      seq = [0.1, 0.9, 0.1, 0.9]; i = 0; eq(RC.simulateRedCard(order, function () { return seq[i++]; }).target, 5); // ครึ่งหลัง→ครึ่งแรก→ครึ่งหลัง = 5
+      eq(RC.simulateRedCard(range(0, 16), constRng(0.1)).flips.length, 5);
+    }],
+    ['สุ่มจับคู่ครบทุกตัว ไม่ซ้ำ', function () {
+      for (var s = 0; s < 50; s++) { var m = RC.makePairs(range(0, 8), RC.mulberry32(s)); eq(m.pairs.length, 4); eq(m.bye, null); eq([].concat.apply([], m.pairs).sort(function (a, b) { return a - b; }), range(0, 8)); }
+    }],
+    ['จำนวนคี่ → สุ่ม 1 อันได้บาย ทุกตัวถูกใช้ครบไม่ซ้ำ', function () {
+      [3, 5, 7].forEach(function (n) {
+        for (var s = 0; s < 50; s++) {
+          var m = RC.makePairs(range(0, n), RC.mulberry32(s));
+          eq(m.pairs.length, (n - 1) / 2); ok(m.bye !== null, 'ต้องมีบาย');
+          eq([].concat.apply([m.bye], m.pairs).sort(function (a, b) { return a - b; }), range(0, n));
+        }
+      });
+      var seen = {}; for (var s2 = 0; s2 < 400; s2++) seen[RC.makePairs(range(0, 5), RC.mulberry32(s2)).bye] = 1;
+      eq(Object.keys(seen).length, 5, 'ทุกอันต้องมีโอกาสได้บาย');
+    }],
+    ['อันที่ได้บาย: วางใบแดงใส่ไม่ได้ และผ่านเข้ารอบถัดไป', function () {
+      var c = RC.defaultConfig(); c.optionCount = 5;
+      var g = RC.createGame(c); RC.startRound(g, RC.mulberry32(11)); var r = RC.current(g);
+      ok(r.bye !== null); ok(r.order.indexOf(r.bye) < 0, 'บายต้องไม่อยู่ในรายการแบ่งครึ่ง');
+      throws(function () { RC.submitRed(g, 0, r.bye); }, 'ต้องวางใส่บายไม่ได้');
+      RC.autoRedAll(g, RC.mulberry32(1)); RC.revealRed(g);
+      if (g.phase === 'vote') { RC.autoVoteAll(g, RC.mulberry32(2)); RC.closeVoting(g, RC.mulberry32(3)); }
+      eq(g.remaining.length, 3); ok(g.remaining.indexOf(r.bye) >= 0, 'บายต้องผ่าน');
+    }],
+    ['รอบถัดไป อันที่ได้บายต้องอยู่คู่ที่ 1 และไม่ได้บายซ้ำ', function () {
+      for (var s = 0; s < 300; s++) {
+        var n = [3, 5, 6, 7][s % 4], c = RC.defaultConfig(); c.optionCount = n;
+        var g = RC.createGame(c, { log: false }), rng = RC.mulberry32(s), prev = null;
+        while (g.phase !== 'done') {
+          if (g.phase === 'ready' || g.phase === 'roundEnd') {
+            RC.startRound(g, rng); var r = RC.current(g);
+            if (prev !== null) { ok(r.pairs[0].indexOf(prev) >= 0, 'อันที่ได้บายต้องอยู่คู่ที่ 1'); ok(r.bye !== prev, 'ห้ามได้บายติดกัน'); }
+            prev = r.bye;
+          } else RC.step(g, rng);
+        }
+      }
+    }],
+    ['คู่ที่ 1 (อันที่เคยได้บาย) ใช้ใบแดงตัดได้ตามปกติ', function () {
+      var c = RC.defaultConfig(); c.optionCount = 3; c.voters = 4;   // รอบ 1 ⌊4÷3⌋=1, รอบ 2 ⌊4÷2⌋=2
+      var g = RC.createGame(c); RC.startRound(g, RC.mulberry32(5)); var r = RC.current(g), bye = r.bye;
+      RC.pendingRed(g).forEach(function (id) { RC.submitRed(g, id, null); }); RC.revealRed(g);
+      RC.autoVoteAll(g, RC.mulberry32(6)); RC.closeVoting(g, RC.mulberry32(7));
+      RC.startRound(g, RC.mulberry32(8)); var r2 = RC.current(g);
+      eq(r2.pairs.length, 1); ok(r2.pairs[0].indexOf(bye) >= 0); eq(r2.bye, null);
+      RC.submitRed(g, 0, bye); RC.submitRed(g, 1, bye); RC.submitRed(g, 2, null); RC.submitRed(g, 3, null); RC.revealRed(g);
+      eq(r2.outcomes[0].method, 'red'); eq(r2.outcomes[0].pair[r2.outcomes[0].loserIdx], bye);
+      eq(g.phase, 'done'); ok(g.winner !== bye);
+    }],
+    ['ต้องมีผู้ชนะ 1 อันเสมอ (สุ่ม 3,000 เกม หลายค่าตั้ง)', function () {
+      var rng = RC.mulberry32(2026);
+      for (var k = 0; k < 3000; k++) {
+        var n = 2 + (k % 7), R = RC.roundCount(n), v = 1 + Math.floor(rng() * 30), c = RC.defaultConfig();
+        c.optionCount = n; c.voters = v;
+        c.names = range(0, n).map(function (i) { return 'o' + i; });
+        var g = RC.playToEnd(RC.createGame(c, { log: false }), rng);
+        ok(g.phase === 'done' && g.remaining.length === 1 && g.winner === g.remaining[0], 'ต้องเหลือ 1');
+        eq(g.rounds.length, R, 'จำนวนรอบ');
+        var size = n; g.rounds.forEach(function (r) { eq(r.optionsInRound, size); eq(r.threshold, Math.floor(r.cardsLeft / size), 'สูตรเกณฑ์'); eq(r.redClosed, r.threshold === 0); if (r.redClosed) eq(r.placed, 0); eq(r.pairs.length, Math.floor(size / 2)); eq(r.bye !== null, size % 2 === 1); size = Math.ceil(size / 2); ok(r.outcomes.every(function (o) { return o.decided; })); });
+        var used = g.rounds.reduce(function (s, r) { return s + r.placed; }, 0);
+        eq(g.voters.reduce(function (s, x) { return s + x.used; }, 0), used, 'บัญชีใบแดง');
+        ok(g.voters.every(function (x) { return x.cards >= 0 && x.used <= 1 && x.cards + x.used === 1; }), 'ใบแดงต้องมี 1 ใบ ใช้ได้ครั้งเดียว');
+      }
+    }],
+    ['จำลองหลายเกม: ผลรวมชนะ = จำนวนเกม', function () {
+      var s = RC.simulateMany(RC.defaultConfig(), 300, RC.mulberry32(1));
+      eq(s.wins.reduce(function (a, b) { return a + b; }, 0), 300); eq(s.placed.length, 3);
+      ok(s.holders.every(function (x, i) { return x >= s.placed[i]; }));
+      ok(s.placed.reduce(function (a, b) { return a + b; }, 0) <= 300 * 16, 'รวมทั้งเกมวางได้ไม่เกินจำนวนคน');
+    }],
+    ['ตรวจค่าตั้ง', function () {
+      eq(RC.validateConfig(RC.defaultConfig()), []);
+      var c = RC.defaultConfig(); c.optionCount = 9; ok(RC.validateConfig(c).length > 0, 'เกิน 8 ต้องไม่ผ่าน');
+      c = RC.defaultConfig(); c.optionCount = 1; ok(RC.validateConfig(c).length > 0, 'น้อยกว่า 2 ต้องไม่ผ่าน');
+      [2, 3, 5, 6, 7].forEach(function (n) { var x = RC.defaultConfig(); x.optionCount = n; eq(RC.validateConfig(x), [], 'n=' + n); });
+      eq(RC.roundSizes(5), [5, 3, 2]); eq(RC.roundSizes(7), [7, 4, 2]); eq(RC.roundSizes(2), [2]);
+    }]
+  ];
+}
+function runTests(RC) {
+  return defineTests(RC).map(function (t) {
+    var t0 = Date.now();
+    try { t[1](); return { name: t[0], pass: true, ms: Date.now() - t0 }; }
+    catch (e) { return { name: t[0], pass: false, error: e.message, ms: Date.now() - t0 }; }
+  });
+}
+if (typeof module !== 'undefined') module.exports.runTests = runTests;
+</script>
+
+<!-- ============================================================
+     BACKENDS — Firebase (ใช้จริง) / Demo (ทดลองในเบราว์เซอร์เดียว)
+     ============================================================ -->
+<script>
+function cleanData(o) { return JSON.parse(JSON.stringify(o)); }
+
+async function firebaseBackend(cfg) {
+  var V = '10.12.2', base = 'https://www.gstatic.com/firebasejs/' + V + '/';
+  var mods = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+  var appM = mods[0], authM = mods[1], fs = mods[2];
+  var app = appM.initializeApp(cfg), auth = authM.getAuth(app), db = fs.getFirestore(app);
+  if (!auth.currentUser) await authM.signInAnonymously(auth);
+  await new Promise(function (res) { var u = authM.onAuthStateChanged(auth, function (x) { if (x) { u(); res(); } }); });
+  var ref = function (p) { return fs.doc(db, p); };
+  function onErr(e) { console.error(e); window.dispatchEvent(new CustomEvent('backend-error', { detail: e })); }
+  return {
+    mode: 'firebase', uid: auth.currentUser.uid,
+    watchDoc: function (p, cb) { return fs.onSnapshot(ref(p), function (s) { cb(s.exists() ? s.data() : null); }, onErr); },
+    watchCol: function (p, cb) { return fs.onSnapshot(fs.collection(db, p), function (s) { cb(s.docs.map(function (d) { var o = d.data(); o._id = d.id; return o; })); }, onErr); },
+    get: async function (p) { var s = await fs.getDoc(ref(p)); return s.exists() ? s.data() : null; },
+    set: function (p, data) { return fs.setDoc(ref(p), cleanData(data)); },
+    create: function (p, data) {
+      return fs.runTransaction(db, async function (t) { var s = await t.get(ref(p)); if (s.exists()) throw new Error('ส่งไปแล้ว'); t.set(ref(p), cleanData(data)); });
+    },
+    del: function (p) { return fs.deleteDoc(ref(p)); },
+    newId: function () { return fs.doc(fs.collection(db, 'games')).id; }
+  };
+}
+
+function demoBackend(asName) {
+  // เก็บเอกสารละ 1 คีย์ ("rcl:<path>") เพื่อไม่ให้หลายแท็บเขียนทับกันเมื่อส่งพร้อมกัน
+  var PRE = 'rcl:', listeners = [];
+  try { localStorage.setItem(PRE + '_t', '1'); } catch (e) { throw new Error('เบราว์เซอร์นี้เก็บข้อมูลไม่ได้ (โหมดทดลองต้องใช้ localStorage)'); }
+  var uid = asName ? 'demo-' + asName : sessionStorage.getItem('rcl-uid');
+  if (!uid) { uid = 'demo-' + Math.random().toString(36).slice(2, 10); sessionStorage.setItem('rcl-uid', uid); }
+  function load() {
+    var db = {};
+    for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(PRE) === 0 && k !== PRE + '_t') { try { db[k.slice(PRE.length)] = JSON.parse(localStorage.getItem(k)); } catch (e) {} } }
+    return db;
+  }
+  function putDoc(p, d) { if (d === null) localStorage.removeItem(PRE + p); else localStorage.setItem(PRE + p, JSON.stringify(d)); emit(); }
+  function emit() { var db = load(); listeners.forEach(function (l) { l(db); }); }
+  window.addEventListener('storage', function (e) { if (!e.key || e.key.indexOf(PRE) === 0) emit(); });
+  function sub(fn) { listeners.push(fn); setTimeout(function () { fn(load()); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== fn; }); }; }
+  function colOf(db, p) { var pre = p + '/', out = []; Object.keys(db).forEach(function (k) { if (k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') < 0) { var o = JSON.parse(JSON.stringify(db[k])); o._id = k.slice(pre.length); out.push(o); } }); return out; }
+  return {
+    mode: 'demo', uid: uid,
+    watchDoc: function (p, cb) { var last; return sub(function (db) { var s = JSON.stringify(db[p] || null); if (s !== last) { last = s; cb(JSON.parse(s)); } }); },
+    watchCol: function (p, cb) { var last; return sub(function (db) { var c = colOf(db, p), s = JSON.stringify(c); if (s !== last) { last = s; cb(c); } }); },
+    get: async function (p) { var s = localStorage.getItem(PRE + p); return s ? JSON.parse(s) : null; },
+    set: async function (p, d) { putDoc(p, cleanData(d)); },
+    create: async function (p, d) { if (localStorage.getItem(PRE + p)) throw new Error('ส่งไปแล้ว'); putDoc(p, cleanData(d)); },
+    del: async function (p) { putDoc(p, null); },
+    newId: function () { return Math.random().toString(36).slice(2, 8).toUpperCase(); }
+  };
+}
+</script>
+
+<!-- ============================================================
+     UI
+     ============================================================ -->
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var $ = function (s) { return document.querySelector(s); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  var S = { be: null, uid: null, gid: params.get('g'), game: null, loaded: false, players: [], red: [], votes: [], priv: null,
+    myRed: undefined, myVote: undefined, pastUsed: false, usedKey: null, ownKey: null, ownUnsubs: [], adminSubbed: false,
+    draft: { use: undefined, target: undefined, choices: {} }, draftKey: null, inputs: {}, busy: false, err: '', autoNullKey: null };
+
+  function path(sub) { return 'games/' + S.gid + (sub ? '/' + sub : ''); }
+  function link(g) {
+    var q = new URLSearchParams(); q.set('g', g);
+    if (params.get('demo')) q.set('demo', '1');
+    return location.origin + location.pathname + '?' + q.toString();
+  }
+  function playerOf(uid) { return S.players.filter(function (p) { return p.uid === uid; })[0]; }
+  function nameOf(uid) { var p = playerOf(uid); return p ? p.name : 'ผู้โหวต'; }
+  function sortedPlayers() { return S.players.slice().sort(function (a, b) { return (a.joinedAt || 0) - (b.joinedAt || 0); }); }
+  function me() { return playerOf(S.uid); }
+  function optName(id) { return S.game.options[id] ? S.game.options[id].name : '?'; }
+
+  // ---------- boot ----------
+  async function boot() {
+    if (params.get('test')) return renderTests();
+    try {
+      S.be = (window.FIREBASE_CONFIG && !params.get('demo')) ? await firebaseBackend(window.FIREBASE_CONFIG) : demoBackend(params.get('as'));
+    } catch (e) { return fatal('เชื่อมต่อฐานข้อมูลไม่ได้: ' + e.message); }
+    S.uid = S.be.uid;
+    if (S.be.mode === 'demo') {
+      $('#banner').hidden = false;
+      $('#bannerText').innerHTML = '<b>โหมดทดลอง</b> — ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น (ยังไม่ได้ตั้งค่า Firebase) · ทดสอบหลายคนได้โดยเปิดลิงก์ห้องในแท็บใหม่ แต่ละแท็บนับเป็นคนละคน';
+    }
+    window.addEventListener('backend-error', function (e) { S.err = 'ฐานข้อมูลปฏิเสธ: ' + (e.detail && e.detail.message || e.detail); schedule(); });
+    if (!S.gid) return render();
+    S.be.watchDoc(path(), function (d) { S.game = d; S.loaded = true; onGame(); });
+    S.be.watchCol(path('players'), function (list) { S.players = list; onAdminData(); schedule(); });
+  }
+  function fatal(msg) { $('#app').innerHTML = '<section class="panel"><p class="err">' + esc(msg) + '</p></section>'; }
+
+  function onGame() {
+    var g = S.game;
+    if (g) $('#roomTitle').textContent = '· ' + g.title;
+    if (g && g.admin === S.uid && !S.adminSubbed) {
+      S.adminSubbed = true;
+      S.be.watchCol(path('red'), function (l) { S.red = l; onAdminData(); schedule(); });
+      S.be.watchCol(path('votes'), function (l) { S.votes = l; onAdminData(); schedule(); });
+      S.be.watchDoc(path('private/state'), function (d) { S.priv = d; schedule(); });
+    }
+    watchOwn(); checkPastUsed(); onAdminData(); autoActions(); schedule();
+  }
+  function isAdmin() { return S.game && S.game.admin === S.uid; }
+  function inRoster() { return S.game && Live.active(S.game).indexOf(S.uid) >= 0; }
+
+  /** ติดตามเอกสารใบแดง/โหวตของตัวเองในรอบปัจจุบัน */
+  function watchOwn() {
+    var r = S.game && S.game.round, key = r ? r.index : null;
+    if (key === S.ownKey) return;
+    S.ownUnsubs.forEach(function (u) { u(); }); S.ownUnsubs = []; S.ownKey = key; S.myRed = undefined; S.myVote = undefined;
+    if (key === null) return;
+    S.ownUnsubs.push(S.be.watchDoc(path('red/' + key + '_' + S.uid), function (d) { S.myRed = d; autoActions(); schedule(); }));
+    S.ownUnsubs.push(S.be.watchDoc(path('votes/' + key + '_' + S.uid), function (d) { S.myVote = d; schedule(); }));
+  }
+  /** ใบแดงของฉันใช้ไปแล้วหรือยัง (ดูจากเอกสารของตัวเองในรอบที่จบแล้ว) */
+  async function checkPastUsed() {
+    var g = S.game; if (!g || g.status === 'register' || g.status === 'review') return;
+    var key = g.rounds.length; if (key === S.usedKey) return; S.usedKey = key;
+    var used = false;
+    for (var i = 0; i < g.rounds.length; i++) {
+      if (g.rounds[i].redClosed) continue;
+      try { var d = await S.be.get(path('red/' + i + '_' + S.uid)); if (d && d.target !== null && d.target !== undefined) used = true; } catch (e) {}
+    }
+    S.pastUsed = used; autoActions(); schedule();
+  }
+  function hasCard() {
+    var r = S.game.round;
+    if (S.pastUsed) return false;
+    if (r && r.phase !== 'red' && S.myRed && S.myRed.target !== null && S.myRed.target !== undefined) return false;
+    return true;
+  }
+  /** คนที่ไม่มีใบแดงแล้ว ส่ง "ไม่ใช้" ให้อัตโนมัติ (ทุกคนต้องส่งในขั้นใบแดง เพื่อไม่ให้รู้ว่าใครยังมีใบ) */
+  function autoActions() {
+    var g = S.game; if (!g || g.status !== 'play' || !g.round || g.round.phase !== 'red') return;
+    if (!inRoster() || S.myRed !== null || S.usedKey !== g.rounds.length || hasCard()) return;
+    var k = g.round.index; if (S.autoNullKey === k) return; S.autoNullKey = k;
+    S.be.create(path('red/' + k + '_' + S.uid), { uid: S.uid, round: k, target: null, at: Date.now() })
+      .catch(function () { setTimeout(function () { S.autoNullKey = null; autoActions(); }, 2000); });   // ลองใหม่ถ้าส่งไม่สำเร็จ
+  }
+  /** กรรมการ: อัปเดตรายชื่อคนที่ส่งแล้ว ให้ทุกคนเห็นความคืบหน้า */
+  function onAdminData() {
+    var g = S.game; if (!isAdmin() || !g || g.status !== 'play' || !g.round) return;
+    var r = g.round, docs = r.phase === 'red' ? S.red : r.phase === 'vote' ? S.votes : null; if (!docs) return;
+    var sub = Live.progress(g, docs);
+    if (JSON.stringify(sub) !== JSON.stringify(r.submitted || [])) saveGame(function (x) { if (x.round && x.round.index === r.index && x.round.phase === r.phase) x.round.submitted = sub; }, true);
+  }
+
+  async function saveGame(mut, quiet) {
+    var g = Live.clone(S.game);
+    try { mut(g); await S.be.set(path(), g); }
+    catch (e) { if (!quiet) { S.err = e.message; schedule(); } }
+  }
+  async function act(fn) {
+    if (S.busy) return; S.busy = true; S.err = ''; schedule();
+    try { await fn(); } catch (e) { S.err = e.message || String(e); }
+    S.busy = false; schedule();
+  }
+
+  // ---------- render ----------
+  var pending = false;
+  function schedule() {
+    if (pending) return; pending = true;
+    var run = function () { if (!pending) return; pending = false; render(); };
+    if (document.hidden) setTimeout(run, 0); else { requestAnimationFrame(run); setTimeout(run, 100); }   // rAF หยุดในแท็บที่ซ่อนอยู่
+  }
+  function render() {
+    var a = document.activeElement, fid = a && a.id && (a.tagName === 'INPUT') ? a.id : null, sel = fid ? [a.selectionStart, a.selectionEnd] : null;
+    var h;
+    if (!S.gid) h = homeHtml();
+    else if (!S.loaded) h = '<section class="panel muted">กำลังโหลด…</section>';
+    else if (!S.game) h = '<section class="panel"><p class="err">ไม่พบห้องนี้ — ตรวจลิงก์อีกครั้ง</p><a class="btn" href="' + esc(location.pathname + (params.get('demo') ? '?demo=1' : '')) + '">สร้างห้องใหม่</a></section>';
+    else h = ({ register: registerHtml, review: reviewHtml, play: playHtml, done: doneHtml })[S.game.status]();
+    if (S.err) h = '<section class="panel"><p class="err">⚠️ ' + esc(S.err) + '</p></section>' + h;
+    $('#app').innerHTML = h;
+    Object.keys(S.inputs).forEach(function (id) { var el = document.getElementById(id); if (el && el.type === 'text') el.value = S.inputs[id]; });
+    if (fid) { var el = document.getElementById(fid); if (el) { el.focus(); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
+    var lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight;
+  }
+  function dis() { return S.busy ? ' disabled' : ''; }
+  function input(id, val, ph, max) {
+    if (!(id in S.inputs)) S.inputs[id] = val || '';
+    return '<input type="text" id="' + id + '" maxlength="' + (max || 40) + '" placeholder="' + esc(ph || '') + '" value="' + esc(S.inputs[id]) + '">';
+  }
+
+  function homeHtml() {
+    return '<section class="panel"><h2>สร้างห้องโหวตใหม่</h2><p class="small muted">คนที่สร้างห้องจะเป็น <b>กรรมการ</b> ของห้องนี้: ปิดรับสมัคร คัดตัวเลือก เริ่มรอบ เปิดใบแดง และปิดโหวต (กรรมการจะสมัครเป็นคนโหวตด้วยก็ได้)</p>' +
+      '<label class="f">ชื่อห้อง / หัวข้อที่โหวต</label>' + input('roomName', '', 'เช่น เลือกร้านเลี้ยงปีใหม่', 60) +
+      '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="create"' + dis() + '>สร้างห้อง</button></div></section>' + rulesHtml();
+  }
+  function rulesHtml() {
+    return '<section class="panel small"><h2>กติกาโดยย่อ</h2><ol style="margin:0;padding-left:20px">' +
+      '<li>ทุกรอบสุ่มจับคู่ 1-1 (จำนวนคี่: สุ่ม 1 ตัวได้บาย รอบหน้าต้องอยู่คู่ที่ 1)</li>' +
+      '<li><b>ขั้น 1 ใบแดง</b> (ลับ เปิดพร้อมกัน): ทุกคนมีใบแดง 1 ใบ ใช้ได้ครั้งเดียวทั้งเกม เลือกว่าจะใช้หรือไม่ ถ้าใช้ เลือกตัวเลือกที่จะวาง</li>' +
+      '<li>เกณฑ์ = ใบแดงที่เหลือ ÷ จำนวนตัวเลือกในรอบนั้น ปัดเศษทิ้ง (ได้ 0 = ปิดใบแดงรอบนั้น) · ถึงเกณฑ์อันเดียว: อันนั้นตก · ถึงทั้งคู่: ได้ใบมากกว่าตก ถ้าเท่ากันไปโหวต</li>' +
+      '<li><b>ขั้น 2 โหวต</b> (ทุกคนต้องโหวต): คู่ที่ยังไม่มีผล เลือก 1 ตัวที่ไม่เอา คะแนนมากกว่าตกรอบ เสมอทอยเหรียญ</li>' +
+      '<li>ทุกคนเห็นแค่ยอดรวม ไม่เห็นว่าใครวางใบหรือโหวตอะไร</li></ol><p style="margin-bottom:0"><a href="simulator.html">ลองตัวจำลองกติกา (เล่นคนเดียว สุ่มด้วยหัวก้อย) →</a></p></section>';
+  }
+
+  // ----- register -----
+  function registerHtml() {
+    var g = S.game, m = me(), ps = sortedPlayers(), h = '';
+    h += '<section class="panel me"><h2>' + (m ? 'คุณลงทะเบียนแล้ว ✓' : 'ลงทะเบียนเข้าโหวต') + '</h2>';
+    h += '<label class="f">ชื่อของคุณ <span class="req">*</span></label>' + input('myName', m ? m.name : '', 'ชื่อที่ทุกคนจะเห็น', 40);
+    h += '<label class="f">เสนอชื่อตัวเลือก 1 ชื่อ (ไม่บังคับ)</label>' + input('mySugg', m ? m.suggestion : '', 'เว้นว่างได้', 60);
+    h += '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="join"' + dis() + '>' + (m ? 'บันทึกการแก้ไข' : 'เข้าร่วม') + '</button>' + (m ? '<span class="small muted">แก้ได้จนกว่ากรรมการจะปิดรับสมัคร</span>' : '') + '</div></section>';
+    h += '<section class="panel"><h2>คนที่ลงทะเบียน <span class="pill">' + ps.length + ' คน</span></h2><div class="people">' +
+      (ps.length ? ps.map(function (p) { return '<span class="person">' + esc(p.name) + (p.uid === S.uid ? ' (คุณ)' : '') + '</span>'; }).join('') : '<span class="muted small">ยังไม่มี</span>') + '</div></section>';
+    if (isAdmin()) {
+      h += '<section class="panel admin"><h2>กรรมการ · รับสมัคร</h2><label class="f">ลิงก์สำหรับแชร์ให้คนโหวต</label><div class="linkbox"><input type="text" readonly value="' + esc(link(S.gid)) + '"><button class="btn" data-act="copy">คัดลอก</button></div>';
+      h += '<table style="margin-top:10px"><tr><th>ชื่อ</th><th>เสนอตัวเลือก</th><th></th></tr>' + ps.map(function (p) {
+        return '<tr><td>' + esc(p.name) + '</td><td>' + (p.suggestion ? esc(p.suggestion) : '<span class="muted">—</span>') + '</td><td><button class="btn sm" data-act="kick" data-uid="' + esc(p.uid) + '"' + dis() + '>ลบ</button></td></tr>';
+      }).join('') + '</table>';
+      h += '<div class="row" style="margin-top:10px"><button class="btn gold" data-act="closeReg"' + (ps.length ? '' : ' disabled') + dis() + '>ปิดรับสมัคร → คัดตัวเลือก</button></div></section>';
+    }
+    return h + rulesHtml();
+  }
+
+  // ----- review -----
+  function reviewHtml() {
+    var g = S.game, m = me(), h = '';
+    h += '<section class="panel me"><h2>กรรมการกำลังคัดตัวเลือก</h2><p class="small muted" style="margin:0">ปิดรับสมัครแล้ว กรรมการกำลังตรวจชื่อที่ซ้ำกันและตั้งชื่อให้เข้าใจตรงกัน รอสักครู่</p>' +
+      (m ? '<p class="small">คุณ: <b>' + esc(m.name) + '</b>' + (m.suggestion ? ' · เสนอ "' + esc(m.suggestion) + '"' : '') + '</p>' : '<p class="small muted">คุณไม่ได้ลงทะเบียนทันเวลา — ดูผลได้แต่โหวตไม่ได้</p>') + '</section>';
+    if (!isAdmin()) return h;
+    var groups = g.groups || [], errs = Live.finalErrors(groups), inc = groups.filter(function (x) { return x.include; }).length;
+    h += '<section class="panel admin"><h2>กรรมการ · คัดตัวเลือก <span class="pill ' + (errs.length ? 'red' : 'green') + '">เข้าแข่ง ' + inc + '/' + RC.MAX_OPTIONS + '</span></h2>';
+    h += '<p class="small muted" style="margin-top:0">ชื่อที่พิมพ์ตรงกันรวมให้แล้ว · ถ้ามีชื่อที่หมายถึงสิ่งเดียวกัน ให้ "รวมเข้ากับ" แล้วตั้งชื่อให้ทุกคนเข้าใจตรงกัน · เอาเครื่องหมายถูกออกเพื่อไม่ให้ตัวนั้นเข้าแข่ง (สูงสุด ' + RC.MAX_OPTIONS + ')</p>';
+    if (!groups.length) h += '<p class="muted small">ไม่มีใครเสนอชื่อ — เพิ่มตัวเลือกเองด้านล่าง</p>';
+    groups.forEach(function (gr) {
+      var others = groups.filter(function (x) { return x.id !== gr.id; });
+      h += '<div class="group' + (gr.include ? '' : ' off') + '"><div class="grow"><input type="checkbox" data-act="inc" data-gid="' + gr.id + '"' + (gr.include ? ' checked' : '') + dis() + ' aria-label="เข้าแข่ง">' +
+        '<input type="text" id="gname-' + gr.id + '" data-gid="' + gr.id + '" class="gname" maxlength="60" value="' + esc(gr.name) + '"></div>' +
+        '<div class="members">' + (gr.members.length ? 'เสนอโดย ' + gr.members.length + ' คน: ' + gr.members.map(function (mm) { return '"' + esc(mm.text) + '" (' + esc(nameOf(mm.uid)) + ')'; }).join(', ') : 'กรรมการเพิ่มเอง') + '</div>' +
+        (others.length ? '<div class="gfoot"><span class="small muted">รวมเข้ากับ</span><select data-act="merge" data-gid="' + gr.id + '"' + dis() + '><option value="">— เลือก —</option>' + others.map(function (o) { return '<option value="' + o.id + '">' + esc(o.name) + '</option>'; }).join('') + '</select></div>' : '') + '</div>';
+    });
+    h += '<div class="row" style="margin-top:6px"><div style="flex:1;min-width:180px">' + input('newOpt', '', 'เพิ่มตัวเลือกเอง', 60) + '</div><button class="btn" data-act="addOpt"' + dis() + '>เพิ่ม</button></div>';
+    if (errs.length) h += '<div class="err">' + errs.map(esc).join('<br>') + '</div>';
+    var ps = sortedPlayers();
+    h += '<p class="small" style="margin-bottom:4px">คนโหวต ' + ps.length + ' คน: ' + ps.map(function (p) { return esc(p.name); }).join(', ') + '</p>';
+    h += '<div class="row" style="margin-top:10px"><button class="btn primary" data-act="startPlay"' + (errs.length || !ps.length ? ' disabled' : '') + dis() + '>ยืนยันรายชื่อตัวเลือกและเริ่มเกม</button><button class="btn" data-act="reopen"' + dis() + '>เปิดรับสมัครอีกครั้ง</button></div></section>';
+    return h;
+  }
+
+  // ----- play -----
+  var PH = { red: 'ขั้น 1: ใบแดง (ลับ)', vote: 'ขั้น 2: โหวต', end: 'จบรอบ' };
+  function statusHtml() {
+    var g = S.game, r = g.round, h = '<section class="panel"><div class="status">';
+    h += '<span class="pill">' + (r ? esc(r.name) : 'รอเริ่มรอบ 1') + '</span>';
+    if (r) h += '<span class="pill">' + PH[r.phase] + '</span><span class="pill red">' + (r.redClosed ? '🔒 ปิดใบแดง' : 'เกณฑ์ตัด ' + r.threshold + ' ใบ') + ' = ⌊ใบแดงที่เหลือ ' + r.cardsLeft + ' ÷ ' + r.optionsInRound + ' ตัวเลือก⌋</span>';
+    h += '<span class="pill green">เหลือ ' + g.remaining.length + ' ตัวเลือก</span><span class="pill gold">คนโหวต ' + Live.active(g).length + ' คน</span></div></section>';
+    return h;
+  }
+  function myActionHtml() {
+    var g = S.game, r = g.round;
+    if (!inRoster()) return '<section class="panel me"><p class="muted" style="margin:0">' + (g.roster.indexOf(S.uid) >= 0 ? 'กรรมการนำคุณออกจากรายชื่อคนโหวตแล้ว' : 'คุณไม่ได้อยู่ในรายชื่อคนโหวตของห้องนี้') + ' — ดูผลได้อย่างเดียว</p></section>';
+    var m = me(), head = '<div class="row" style="justify-content:space-between"><b>' + esc(m ? m.name : '') + '</b><span class="small muted">' + (S.usedKey === g.rounds.length ? (hasCard() ? '🟥 ยังมีใบแดง' : 'ใบแดงใช้แล้ว') : '') + '</span></div>';
+    var h = '<section class="panel me">' + head;
+    if (!r || r.phase === 'end') return h + '<p class="muted">รอกรรมการเริ่ม' + (r ? 'รอบถัดไป' : 'รอบแรก') + '</p></section>';
+    var key = r.index + r.phase; if (S.draftKey !== key) { S.draftKey = key; S.draft = { use: undefined, target: undefined, choices: {} }; }
+    var d = S.draft;
+    if (r.phase === 'red') {
+      if (S.myRed === undefined || S.usedKey !== g.rounds.length) return h + '<p class="muted">กำลังโหลด…</p></section>';
+      if (S.myRed) return h + '<div class="step"><b>ขั้น 1: ใบแดง — ส่งแล้ว ✓</b><br><span class="small">' + (S.myRed.target === null ? 'คุณเลือกไม่ใช้ใบแดง' : 'คุณใช้ใบแดงกับ <b>' + esc(optName(S.myRed.target)) + '</b>') + ' (ลับ — เปิดพร้อมกันเมื่อครบทุกคน)</span></div></section>';
+      if (!hasCard()) return h + '<p class="muted">คุณใช้ใบแดงไปแล้ว — ระบบส่ง "ไม่ใช้" ให้อัตโนมัติ</p></section>';
+      h += '<div class="step"><b>ขั้น 1: ใบแดง</b><br><span class="small muted">มีใบเดียว ใช้แล้วหมดสิทธิ์ทั้งเกม · ลับ เปิดพร้อมกันเมื่อครบทุกคน</span></div>';
+      h += '<div class="sub"><b>1.1 ใช้หรือไม่ใช้?</b><div class="seg"><button data-act="use" data-v="1" class="' + (d.use === true ? 'on' : '') + '">ใช้ใบแดง</button><button data-act="use" data-v="0" class="' + (d.use === false ? 'on' : '') + '">ไม่ใช้</button></div></div>';
+      if (d.use === true) {
+        h += '<div class="sub"><b>1.2 ใช้กับตัวเลือกไหน?</b>';
+        r.pairs.forEach(function (p, pi) {
+          h += '<div class="small" style="margin-top:6px">คู่ ' + (pi + 1) + '</div><div class="seg">' + [p.l, p.r].map(function (id) { return '<button data-act="target" data-v="' + id + '" class="' + (d.target === id ? 'on' : '') + '">' + esc(optName(id)) + '</button>'; }).join('') + '</div>';
+        });
+        if (r.bye !== null) h += '<div class="small muted">' + esc(optName(r.bye)) + ' ได้บาย — วางใบแดงไม่ได้</div>';
+        h += '</div>';
+      }
+      var ready = d.use === false || (d.use === true && d.target !== undefined);
+      var label = d.use === false ? 'ยืนยัน: ไม่ใช้ใบแดง' : (d.use === true && d.target !== undefined ? 'ยืนยัน: ใช้กับ ' + esc(optName(d.target)) : 'ยืนยัน');
+      return h + '<button class="btn red" data-act="sendRed"' + (ready ? '' : ' disabled') + dis() + '>' + label + '</button> <span class="small muted">ส่งแล้วแก้ไม่ได้</span></section>';
+    }
+    // vote
+    if (S.myVote === undefined) return h + '<p class="muted">กำลังโหลด…</p></section>';
+    if (S.myVote) return h + '<div class="step"><b>ขั้น 2: โหวต — ส่งแล้ว ✓</b><br><span class="small">' + r.votePairs.map(function (pi) { var p = r.pairs[pi], c = S.myVote.choices[pi]; return 'ไม่เอา ' + esc(optName(c === 'L' ? p.l : p.r)); }).join(' · ') + '</span></div></section>';
+    h += '<div class="step"><b>ขั้น 2: โหวต</b><br><span class="small muted">ทุกคนต้องโหวต · แต่ละคู่เลือก 1 ตัวที่ไม่เอา · คะแนนมากกว่าตกรอบ</span></div>';
+    r.votePairs.forEach(function (pi) {
+      var p = r.pairs[pi], c = d.choices[pi], o = r.outcomes[pi];
+      h += '<div class="small">คู่ ' + (pi + 1) + (o.voteKind === 'tiebreak' ? ' <span class="pill red">ใบแดงถึงเกณฑ์ทั้งคู่และเท่ากัน</span>' : '') + '</div>';
+      h += '<div class="seg"><button data-act="choose" data-pi="' + pi + '" data-v="L" class="' + (c === 'L' ? 'on' : '') + '">ไม่เอา ' + esc(optName(p.l)) + '</button><button data-act="choose" data-pi="' + pi + '" data-v="R" class="' + (c === 'R' ? 'on' : '') + '">ไม่เอา ' + esc(optName(p.r)) + '</button></div>';
+    });
+    var full = r.votePairs.every(function (pi) { return d.choices[pi]; });
+    return h + '<button class="btn primary" data-act="sendVote"' + (full ? '' : ' disabled') + dis() + '>ยืนยันโหวต</button> <span class="small muted">ส่งแล้วแก้ไม่ได้</span></section>';
+  }
+  function progressHtml() {
+    var g = S.game, r = g.round; if (!r || r.phase === 'end') return '';
+    var a = Live.active(g), sub = r.submitted || [];
+    return '<section class="panel"><h2>' + (r.phase === 'red' ? 'ส่งขั้นใบแดงแล้ว' : 'โหวตแล้ว') + ' <span class="pill">' + sub.length + '/' + a.length + '</span></h2><div class="people">' +
+      a.map(function (u) { var done = sub.indexOf(u) >= 0; return '<span class="person ' + (done ? 'ok' : 'wait') + '">' + (done ? '✓ ' : '… ') + esc(nameOf(u)) + '</span>'; }).join('') +
+      '</div>' + (r.phase === 'red' ? '<p class="small muted" style="margin-bottom:0">ทุกคนต้องส่งขั้นนี้ (รวมคนที่เลือกไม่ใช้) จึงไม่มีใครรู้ว่าใครใช้ใบแดง</p>' : '') + '</section>';
+  }
+  function adminHtml() {
+    if (!isAdmin()) return '';
+    var g = S.game, r = g.round, h = '<section class="panel admin"><h2>กรรมการ</h2><div class="row">';
+    if (!r || r.phase === 'end') h += '<button class="btn primary" data-act="startRound"' + dis() + '>เริ่ม' + esc(RC.roundName(g.rounds.length, g.totalRounds)) + ' (สุ่มจับคู่)</button>';
+    else if (r.phase === 'red') { var w = Live.waitingFor(g, S.red); h += '<button class="btn red" data-act="reveal"' + (w.length ? ' disabled' : '') + dis() + '>เปิดใบแดงพร้อมกัน (' + (Live.active(g).length - w.length) + '/' + Live.active(g).length + ')</button>'; }
+    else { var wv = Live.waitingFor(g, S.votes); h += '<button class="btn primary" data-act="closeVote"' + (wv.length ? ' disabled' : '') + dis() + '>ปิดโหวตและตัดสิน (' + (Live.active(g).length - wv.length) + '/' + Live.active(g).length + ')</button>'; }
+    h += '</div>';
+    if (!S.priv) h += '<p class="err">ยังโหลดข้อมูลกรรมการไม่เสร็จ</p>';
+    var a = Live.active(g);
+    h += '<details style="margin-top:10px"><summary class="small">นำคนที่หายไปออกจากรายชื่อ (ใช้เมื่อรอไม่ไหว)</summary><div class="people" style="margin-top:6px">' +
+      a.map(function (u) { return '<span class="person">' + esc(nameOf(u)) + ' <button class="btn sm" data-act="remove" data-uid="' + esc(u) + '"' + dis() + '>นำออก</button></span>'; }).join('') + '</div></details>';
+    return h + '</section>';
+  }
+  function pairsHtml(r) {
+    var nm = Live.names(S.game);
+    var h = r.pairs.map(function (p, pi) {
+      var o = r.outcomes && r.outcomes[pi], cls = function (i) { return o && o.decided ? (o.loserIdx === i ? 'lose' : 'win') : ''; };
+      var x = '<div class="pair"><div class="small muted">คู่ ' + (pi + 1) + '</div><div class="vs"><div class="opt ' + cls(0) + '">' + esc(nm[p.l]) + '</div><span class="muted">vs</span><div class="opt ' + cls(1) + '">' + esc(nm[p.r]) + '</div></div>';
+      if (!o) x += '<div class="why muted">ใบแดงซ่อนอยู่จนกว่าทุกคนจะส่ง · เกณฑ์ ' + r.threshold + '</div>';
+      else {
+        x += '<div class="nums"><span>ใบแดง</span><span>' + o.cards[0] + '</span><span>' + o.cards[1] + '</span><span>เกณฑ์</span><span>' + (o.redClosed ? 'ปิด' : o.threshold) + '</span><span>' + (o.redClosed ? 'ปิด' : o.threshold) + '</span>';
+        if (o.votes) x += '<span>โหวตไม่เอา</span><span>' + o.votes[0] + '</span><span>' + o.votes[1] + '</span>';
+        x += '</div><div class="why">' + (o.decided ? '❌ <b>' + esc(nm[o.pair[o.loserIdx]]) + '</b> ตกรอบ — ' + esc(RC.reasonText(o, nm)) : (o.redClosed ? '🔒 ปิดใบแดง → รอโหวต' : o.voteKind === 'tiebreak' ? '⚖️ ถึงเกณฑ์ทั้งคู่และเท่ากัน → รอโหวต' : '🗳️ ไม่ถึงเกณฑ์ → รอโหวต')) + '</div>';
+      }
+      return x + '</div>';
+    }).join('');
+    if (r.bye !== null) h += '<div class="pair"><div class="small muted">บาย</div><div class="vs"><div class="opt win">' + esc(nm[r.bye]) + '</div><span class="muted">—</span><div class="opt muted">ไม่มีคู่</div></div><div class="why">🎟️ ได้บาย ผ่านรอบนี้ · รอบหน้าอยู่คู่ที่ 1</div></div>';
+    return '<section class="panel"><h2>ผลแต่ละคู่ · ' + esc(r.name) + '</h2><div class="pairs">' + h + '</div></section>';
+  }
+  function bracketHtml() {
+    var g = S.game, nm = Live.names(g), sizes = RC.roundSizes(g.options.length), h = '';
+    for (var ri = 0; ri < g.totalRounds; ri++) {
+      var r = g.rounds[ri] || (g.round && g.round.index === ri ? g.round : null), size = sizes[ri];
+      h += '<div class="bcol"><h3>' + esc(RC.roundName(ri, g.totalRounds)) + '</h3>';
+      if (!r) { for (var k = 0; k < Math.floor(size / 2); k++) h += '<div class="bm tbd"><div>รอจับคู่</div><div>&nbsp;</div></div>'; if (size % 2) h += '<div class="bm tbd"><div>บาย</div></div>'; }
+      else {
+        r.pairs.forEach(function (p, pi) {
+          var o = r.outcomes && r.outcomes[pi];
+          h += '<div class="bm">' + [p.l, p.r].map(function (id, i) {
+            var c = o && o.decided ? (o.loserIdx === i ? 'l' : 'w') : '';
+            var tag = o && o.decided && o.loserIdx === i ? '<span class="tag">' + ({ red: 'ใบแดง', 'red-both': 'ใบแดง', 'tiebreak-vote': 'โหวตตัดสิน', vote: 'โหวต' })[o.method] + (o.tie ? '+เหรียญ' : '') + '</span>' : '';
+            return '<div class="' + c + '"><span>' + esc(nm[id]) + '</span>' + tag + '</div>';
+          }).join('') + '</div>';
+        });
+        if (r.bye !== null) h += '<div class="bm"><div class="w"><span>' + esc(nm[r.bye]) + '</span><span class="tag" style="color:var(--gold)">บาย</span></div></div>';
+      }
+      h += '</div>';
+    }
+    h += '<div class="bcol"><h3>ผู้ชนะ</h3>' + (g.winner !== null ? '<div class="champ">🏆 ' + esc(nm[g.winner]) + '</div>' : '<div class="bm tbd"><div>?</div></div>') + '</div>';
+    return '<section class="panel"><h2>สายการแข่งขัน</h2><div class="bracket">' + h + '</div></section>';
+  }
+  function logHtml() {
+    var g = S.game;
+    return '<section class="panel"><h2>ประวัติการตัดสิน</h2><div class="log" id="log">' + (g.log.length ? g.log.map(function (l) { return '<div class="t-' + l.type + '"><span class="k">' + esc(l.round) + '</span><span>' + esc(l.text) + '</span></div>'; }).join('') : '<div class="muted">—</div>') + '</div></section>';
+  }
+  function playHtml() {
+    var g = S.game;
+    return statusHtml() + myActionHtml() + adminHtml() + progressHtml() + (g.round ? pairsHtml(g.round) : '') + bracketHtml() + logHtml();
+  }
+  function doneHtml() {
+    var g = S.game, nm = Live.names(g), h = '<section class="panel winner"><div class="trophy">🏆</div><div class="small muted">ผู้ชนะ</div><div class="nm">' + esc(nm[g.winner]) + '</div>';
+    h += '<table style="margin-top:12px"><tr><th>รอบ</th><th>คู่แข่ง</th><th>ผล</th></tr>';
+    g.rounds.forEach(function (r) {
+      var o = r.outcomes.filter(function (x) { return x.pair.indexOf(g.winner) >= 0; })[0];
+      h += '<tr><td>' + esc(r.name) + '</td>' + (o ? '<td>' + esc(nm[o.pair[o.loserIdx]]) + '</td><td class="small">' + esc(RC.reasonText(o, nm)) + '</td>' : '<td>—</td><td class="small">ได้บาย</td>') + '</tr>';
+    });
+    h += '</table>';
+    if (isAdmin()) h += '<div class="row" style="justify-content:center;margin-top:12px"><a class="btn primary" href="' + esc(location.pathname + (params.get('demo') ? '?demo=1' : '')) + '">สร้างห้องใหม่</a></div>';
+    return h + '</section>' + (g.round ? pairsHtml(g.round) : '') + bracketHtml() + logHtml();
+  }
+
+  // ---------- actions ----------
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (t.id && t.type === 'text' && !t.readOnly) S.inputs[t.id] = t.value;
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.classList.contains('gname')) { var gid = t.dataset.gid, v = t.value; delete S.inputs[t.id]; act(function () { return saveGame(function (g) { g.groups.forEach(function (x) { if (x.id === gid) x.name = Live.clean(v); }); }); }); }
+    if (t.dataset.act === 'inc') { var gi = t.dataset.gid, on = t.checked; act(function () { return saveGame(function (g) { g.groups.forEach(function (x) { if (x.id === gi) x.include = on; }); }); }); }
+    if (t.dataset.act === 'merge' && t.value) { var from = t.dataset.gid, into = t.value; act(function () { return saveGame(function (g) { g.groups = Live.mergeGroups(g.groups, from, into); }); }); }
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b || b.disabled || b.tagName === 'SELECT' || b.type === 'checkbox') return;
+    var a = b.dataset.act, g = S.game;
+    switch (a) {
+      case 'create': return act(async function () {
+        var id = S.be.newId(); await S.be.set('games/' + id, Live.newGame(S.inputs.roomName || '', S.uid));
+        var q = new URLSearchParams(location.search); q.set('g', id); location.search = q.toString();
+      });
+      case 'copy': try { navigator.clipboard.writeText(link(S.gid)); b.textContent = 'คัดลอกแล้ว ✓'; } catch (err) {} return;
+      case 'join': return act(async function () {
+        var name = Live.clean(S.inputs.myName), sug = Live.clean(S.inputs.mySugg);
+        if (!name) throw new Error('กรุณากรอกชื่อ');
+        var m = me();
+        await S.be.set(path('players/' + S.uid), { uid: S.uid, name: name, suggestion: sug, joinedAt: m ? m.joinedAt : Date.now() });
+        S.inputs.myName = name; S.inputs.mySugg = sug;
+      });
+      case 'kick': return act(async function () {
+        if (!confirm('ลบ ' + nameOf(b.dataset.uid) + ' ออกจากรายชื่อ?')) return;
+        await S.be.del(path('players/' + b.dataset.uid));
+      });
+      case 'closeReg': return act(function () { var ps = sortedPlayers(); return saveGame(function (x) { x.status = 'review'; x.groups = Live.autoGroups(ps); }); });
+      case 'reopen': return act(function () { return saveGame(function (x) { x.status = 'register'; x.groups = []; }); });
+      case 'addOpt': return act(async function () { var n = S.inputs.newOpt; await saveGame(function (x) { x.groups = Live.addGroup(x.groups || [], n); }); S.inputs.newOpt = ''; });
+      case 'startPlay': return act(async function () {
+        var x = Live.clone(g), priv = Live.startPlay(x, sortedPlayers());
+        await S.be.set(path('private/state'), priv); await S.be.set(path(), x);
+      });
+      case 'startRound': return act(async function () {
+        need(S.priv, 'ยังโหลดข้อมูลกรรมการไม่เสร็จ');
+        var x = Live.clone(g); Live.startRound(x, S.priv, Math.random); await S.be.set(path(), x);
+      });
+      case 'reveal': return act(async function () {
+        need(S.priv, 'ยังโหลดข้อมูลกรรมการไม่เสร็จ');
+        var x = Live.clone(g), priv = Live.clone(S.priv); Live.revealRed(x, priv, S.red);
+        await S.be.set(path('private/state'), priv); await S.be.set(path(), x);
+      });
+      case 'closeVote': return act(async function () { var x = Live.clone(g); Live.closeVote(x, S.votes, Math.random); await S.be.set(path(), x); });
+      case 'remove': return act(async function () {
+        if (!confirm('นำ ' + nameOf(b.dataset.uid) + ' ออกจากรายชื่อคนโหวต? (กลับเข้ามาไม่ได้)')) return;
+        var x = Live.clone(g); Live.removePlayer(x, b.dataset.uid, nameOf(b.dataset.uid)); await S.be.set(path(), x);
+      });
+      case 'use': S.draft.use = b.dataset.v === '1'; if (!S.draft.use) S.draft.target = undefined; return schedule();
+      case 'target': S.draft.target = +b.dataset.v; return schedule();
+      case 'choose': S.draft.choices[b.dataset.pi] = b.dataset.v; return schedule();
+      case 'sendRed': return act(async function () {
+        var r = g.round, d = S.draft, target = d.use ? d.target : null;
+        if (d.use) need(r.order.indexOf(target) >= 0, 'เลือกตัวเลือกก่อน');
+        await S.be.create(path('red/' + r.index + '_' + S.uid), { uid: S.uid, round: r.index, target: target, at: Date.now() });
+      });
+      case 'sendVote': return act(async function () {
+        var r = g.round, c = {};
+        r.votePairs.forEach(function (pi) { need(S.draft.choices[pi], 'ต้องโหวตครบทุกคู่'); c[pi] = S.draft.choices[pi]; });
+        await S.be.create(path('votes/' + r.index + '_' + S.uid), { uid: S.uid, round: r.index, choices: c, at: Date.now() });
+      });
+    }
+  });
+  function need(c, m) { if (!c) throw new Error(m); }
+
+  function renderTests() {
+    var res = runLiveTests(RC, Live), pass = res.filter(function (t) { return t.pass; }).length;
+    $('#app').innerHTML = '<section class="panel"><h2>เทสต์ <span class="pill ' + (pass === res.length ? 'green' : 'red') + '">ผ่าน ' + pass + '/' + res.length + '</span></h2><div class="tests">' +
+      res.map(function (t) { return '<div><span class="' + (t.pass ? 'ok' : 'bad') + '">' + (t.pass ? '✔' : '✘') + '</span> ' + esc(t.name) + (t.pass ? '' : '<div class="err">' + esc(t.error) + '</div>') + '</div>'; }).join('') + '</div></section>';
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

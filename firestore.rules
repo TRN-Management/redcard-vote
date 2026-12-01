@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// กฎความปลอดภัยของระบบโหวตคัดออกใบแดง
+// - ทุกคนเข้าระบบแบบไม่ระบุตัวตน (Anonymous) อัตโนมัติ
+// - กรรมการ = คนที่สร้างห้อง (games/{g}.admin)
+// - ใบแดงและโหวตรายคน: เจ้าของอ่านของตัวเองได้, กรรมการอ่านได้ทั้งหมด, คนอื่นอ่านไม่ได้
+//   ส่งแล้วแก้/ลบไม่ได้ และส่งได้เฉพาะในขั้นที่เปิดอยู่ของรอบปัจจุบัน
+// - ผลที่ทุกคนเห็นเป็นยอดรวม (กรรมการเขียนลงเอกสารห้อง)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function game(g) { return get(/databases/$(database)/documents/games/$(g)).data; }
+    function isAdmin(g) { return signedIn() && game(g).admin == request.auth.uid; }
+    // เอกสารรายคนใช้ id = "<รอบ>_<uid>"
+    function ownId(id) { return signedIn() && id.matches('^[0-9]+_' + request.auth.uid + '$'); }
+    function currentId(g) { return string(game(g).round.index) + '_' + request.auth.uid; }
+
+    match /games/{g} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.admin == request.auth.uid
+                    && request.resource.data.status == 'register';
+      allow update: if signedIn() && resource.data.admin == request.auth.uid
+                    && request.resource.data.admin == resource.data.admin;
+      allow delete: if signedIn() && resource.data.admin == request.auth.uid;
+
+      // ผู้ลงทะเบียน: สมัคร/แก้ชื่อของตัวเองได้เฉพาะตอนเปิดรับสมัคร, กรรมการลบได้
+      match /players/{uid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && game(g).status == 'register'
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'suggestion', 'joinedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+          && request.resource.data.suggestion is string && request.resource.data.suggestion.size() <= 60
+          && request.resource.data.joinedAt is number;
+        allow delete: if isAdmin(g);
+      }
+
+      // ขั้น 1: ใบแดง (target = id ตัวเลือก หรือ null = ไม่ใช้)
+      match /red/{id} {
+        allow read: if isAdmin(g) || ownId(id);
+        allow create: if ownId(id)
+          && game(g).status == 'play' && game(g).round.phase == 'red'
+          && id == currentId(g)
+          && request.resource.data.keys().hasOnly(['uid', 'round', 'target', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.round == game(g).round.index
+          && (request.resource.data.target == null || request.resource.data.target is int);
+      }
+
+      // ขั้น 2: โหวต (choices = { "<ลำดับคู่>": "L" | "R" })
+      match /votes/{id} {
+        allow read: if isAdmin(g) || ownId(id);
+        allow create: if ownId(id)
+          && game(g).status == 'play' && game(g).round.phase == 'vote'
+          && id == currentId(g)
+          && request.resource.data.keys().hasOnly(['uid', 'round', 'choices', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.round == game(g).round.index
+          && request.resource.data.choices is map;
+      }
+
+      // ข้อมูลเฉพาะกรรมการ (ใครใช้ใบแดงไปแล้ว)
+      match /private/{doc} {
+        allow read, write: if isAdmin(g);
+      }
+    }
+  }
+}

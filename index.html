@@ -561,14 +561,14 @@ var Live = (function () {
   }
   function names(game) { return game.options.map(function (o) { return o.name; }); }
 
-  function startRound(game, priv, rng) {
+  function startRound(game, priv, rng, indexOverride) {
     need(game.status === 'play', 'เกมยังไม่เริ่มหรือจบแล้ว');
     need(!game.round || game.round.phase === 'end', 'รอบปัจจุบันยังไม่จบ');
-    var idx = game.rounds.length, mp = RC.makePairs(game.remaining, rng, game.lastBye);
+    var idx = game.rounds.length, rIdx = indexOverride == null ? idx : indexOverride, mp = RC.makePairs(game.remaining, rng, game.lastBye);
     var holders = active(game).filter(function (u) { return priv.spent.indexOf(u) < 0; });
     var n = game.remaining.length, thr = RC.computeThreshold(holders.length, n), replay = !!game.replayNext;
     game.replayNext = false; game.totalRounds = idx + RC.roundCount(n);
-    var r = { index: idx, name: RC.nextRoundName(idx, n, replay), replay: replay, vno: idx * 10, revote: false, void: false,
+    var r = { index: rIdx, name: RC.nextRoundName(idx, n, replay), replay: replay, vno: rIdx * 10, revote: false, void: false,
       pairs: mp.pairs.map(function (p) { return { l: p[0], r: p[1] }; }), order: [].concat.apply([], mp.pairs),
       bye: mp.bye, fromBye: game.lastBye, cardsLeft: holders.length, optionsInRound: n, threshold: thr, redClosed: holders.length === 0,
       phase: 'red', submitted: [], outcomes: null, votePairs: [], placed: 0, repairs: 0, sitOut: null };
@@ -686,9 +686,41 @@ var Live = (function () {
     if (game.removed.indexOf(uid) < 0) game.removed.push(uid);
     log(game, 'info', 'กรรมการนำ ' + (name || 'ผู้โหวต') + ' ออกจากรายชื่อ');
   }
+  /** กรรมการเพิ่มร้านกลางรอบ 1 ก่อนเปิดใบแดง: จับคู่ใหม่ทั้งหมด และให้ทุกคนส่งใบแดงใหม่
+   *  ใบแดงเดิมแก้/ลบไม่ได้ (กฎฐานข้อมูล) จึงเลื่อนเลขรอบ (+1000) ให้เอกสารเก่าไม่ถูกนับ */
+  function addOptionRestart(game, priv, name, byUid, rng) {
+    need(game.status === 'play', 'เกมยังไม่เริ่มหรือจบแล้ว');
+    need(game.round && game.round.phase === 'red' && game.rounds.length === 0, 'เพิ่มร้านได้เฉพาะรอบ 1 ก่อนเปิดใบแดง');
+    var n = clean(name); need(n, 'ชื่อร้านห้ามว่าง');
+    need(game.options.every(function (o) { return norm(o.name) !== norm(n); }), 'มีร้านชื่อนี้อยู่แล้ว');
+    need(!byUid || game.roster.indexOf(byUid) >= 0, 'ผู้เสนอไม่อยู่ในรายชื่อ');
+    var id = game.options.length, old = game.round.index;
+    game.options.push({ id: id, name: n, by: byUid ? [byUid] : [] });
+    game.remaining.push(id);
+    log(game, 'decision', 'กรรมการเพิ่มร้าน "' + n + '" กลางรอบ 1 → ' + game.options.length + ' ตัวเลือก จับคู่ใหม่ และทุกคนต้องส่งใบแดงใหม่ (ใบแดงที่ส่งไปก่อนหน้าไม่นับ)');
+    game.round = null;
+    return startRound(game, priv, rng, old + 1000);
+  }
+  /** ย้ายชื่อคนโหวตไปรหัสเบราว์เซอร์ใหม่ (เมื่อเปลี่ยนเครื่อง/เบราว์เซอร์) — ทำได้เฉพาะคนที่ยังไม่ได้ใช้ใบแดง */
+  function rebindPlayer(game, priv, oldUid, newUid, newName) {
+    need(game.status === 'play', 'เกมยังไม่เริ่มหรือจบแล้ว');
+    newUid = clean(newUid);
+    need(/^[A-Za-z0-9]{10,64}$/.test(newUid), 'รหัสเครื่องใหม่ไม่ถูกต้อง');
+    need(oldUid !== game.admin, 'ย้ายกรรมการไม่ได้');
+    need(game.roster.indexOf(oldUid) >= 0, 'ไม่อยู่ในรายชื่อ');
+    need(game.roster.indexOf(newUid) < 0 && newUid !== game.admin, 'รหัสนี้อยู่ในรายชื่ออยู่แล้ว');
+    need(priv.spent.indexOf(oldUid) < 0, 'คนนี้ใช้ใบแดงไปแล้ว ย้ายเครื่องไม่ได้ (ประวัติใบแดงอยู่กับเครื่องเดิม)');
+    var sw = function (u) { return u === oldUid ? newUid : u; };
+    game.roster = game.roster.map(sw);
+    game.removed = (game.removed || []).map(sw);
+    game.options.forEach(function (o) { if (o.by) o.by = o.by.map(sw); });
+    if (game.round) { game.round.submitted = (game.round.submitted || []).filter(function (u) { return u !== oldUid; }); if (game.round.sitOut === oldUid) game.round.sitOut = newUid; }
+    game.aliases = game.aliases || {}; game.aliases[newUid] = clean(newName) || 'ผู้โหวต';
+    log(game, 'info', 'กรรมการย้าย ' + game.aliases[newUid] + ' ไปใช้เบราว์เซอร์ใหม่');
+  }
   return { clean: clean, norm: norm, clone: clone, newGame: newGame, autoGroups: autoGroups, mergeGroups: mergeGroups, addGroup: addGroup,
     finalErrors: finalErrors, active: active, voters: voters, startPlay: startPlay, names: names, startRound: startRound, progress: progress,
-    waitingFor: waitingFor, revealRed: revealRed, closeVote: closeVote, removePlayer: removePlayer, docKey: docKey, nextRoundName: nextRoundName, openRevote: openRevote, proposers: proposers };
+    waitingFor: waitingFor, revealRed: revealRed, closeVote: closeVote, removePlayer: removePlayer, addOptionRestart: addOptionRestart, rebindPlayer: rebindPlayer, docKey: docKey, nextRoundName: nextRoundName, openRevote: openRevote, proposers: proposers };
 })();
 if (typeof module !== 'undefined') module.exports = Live;
 </script>
@@ -885,6 +917,74 @@ function defineLiveTests(RC, Live) {
         ok(!g.noWinner, 'ต้องมีผู้ชนะเสมอ');
       }
       function need(c) { if (!c) throw new Error('วนไม่จบ'); }
+    }],
+    ['เพิ่มร้านกลางรอบ 1: จับคู่ใหม่ 9 ตัว ใบแดงเก่าไม่นับ เลขรอบเลื่อน และเกณฑ์/บายถูกต้อง', function () {
+      var ps = P(15), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(5));
+      eq(g.options.length, 8); eq(g.round.index, 0); eq(g.round.bye, null);
+      var oldDocs = redAll(g, function () { return g.round.order[0]; }).slice(0, 14);
+      Live.addOptionRestart(g, priv, '  Rio Brazilian Fine Grill ', 'u3', RC.mulberry32(6));
+      g = json(g);
+      eq(g.options.length, 9); eq(g.options[8].name, 'Rio Brazilian Fine Grill'); eq(g.options[8].by, ['u3']);
+      eq(g.remaining.length, 9); eq(g.round.index, 1000); eq(g.round.vno, 10000); eq(g.round.optionsInRound, 9);
+      eq(g.round.threshold, 2); ok(g.round.bye !== null, 'เลขคี่ต้องมีบาย'); eq(g.round.pairs.length, 4); eq(g.round.phase, 'red');
+      eq(g.rounds.length, 0); eq(Live.proposers(g, 8), ['u3']);
+      eq(Live.progress(g, oldDocs).length, 0, 'ใบแดงเก่า (รอบ 0) ต้องไม่ถูกนับ');
+      eq(Live.waitingFor(g, oldDocs).length, 15);
+      var all = Live.active(g).map(function (u) { return { uid: u, round: 1000, target: null }; });
+      eq(Live.waitingFor(g, all).length, 0);
+      Live.revealRed(g, priv, all); eq(g.round.phase, 'vote');
+    }],
+    ['เพิ่มร้านกลางรอบ 1: ห้ามชื่อซ้ำ/ชื่อว่าง ห้ามหลังเปิดใบแดง ห้ามรอบ 2', function () {
+      var ps = P(15), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(5));
+      var nm = g.options[0].name;
+      throws(function () { Live.addOptionRestart(Live.clone(g), priv, ' ' + nm.toUpperCase() + ' ', null, RC.mulberry32(1)); });
+      throws(function () { Live.addOptionRestart(Live.clone(g), priv, '   ', null, RC.mulberry32(1)); });
+      throws(function () { Live.addOptionRestart(Live.clone(g), priv, 'ร้านใหม่', 'ไม่มีคนนี้', RC.mulberry32(1)); });
+      var h = Live.clone(g); Live.revealRed(h, priv, redAll(h, function () { return null; }));
+      throws(function () { Live.addOptionRestart(h, priv, 'ร้านใหม่', null, RC.mulberry32(1)); }, 'หลังเปิดใบแดงต้องห้าม');
+    }],
+    ['เพิ่มร้านแล้วเล่นจนจบ: เอกสารใบแดงรอบ 1 ใหม่ใช้เลข 1000 และรอบถัดไปไม่ชนกัน', function () {
+      var ps = P(15), g = review(ps), priv = Live.startPlay(g, ps), rng = RC.mulberry32(11);
+      Live.startRound(g, priv, rng); Live.addOptionRestart(g, priv, 'ร้านที่ 9', null, rng);
+      var guard = 0;
+      while (g.status === 'play') {
+        need(++guard < 80);
+        if (!g.round || g.round.phase === 'end') Live.startRound(g, priv, rng);
+        else if (g.round.phase === 'persuade') Live.openRevote(g);
+        else if (g.round.phase === 'red') Live.revealRed(g, priv, redAll(g, function () { return null; }));
+        else Live.closeVote(g, voteAll(g, function (u, pi) { return pi % 2 ? 'L' : 'R'; }), rng);
+        g = json(g); priv = json(priv);
+      }
+      eq(g.remaining.length, 1); eq(g.rounds[0].index, 1000);
+      var idxs = g.rounds.map(function (r) { return r.index; }); eq(idxs.length, new Set(idxs).size, 'เลขรอบซ้ำ');
+      function need(c) { if (!c) throw new Error('วนไม่จบ'); }
+    }],
+    ['ย้ายคนไปเบราว์เซอร์ใหม่: สลับ uid ในรายชื่อ/ผู้เสนอ ตั้งชื่อ alias และนับความคืบหน้าถูก', function () {
+      var ps = P(15), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(5));
+      var oldOpt = g.options.filter(function (o) { return o.by.indexOf('u7') >= 0; })[0];
+      var docs = Live.active(g).filter(function (u) { return u !== 'u7'; }).map(function (u) { return { uid: u, round: 0, target: null }; });
+      eq(Live.waitingFor(g, docs), ['u7']);
+      Live.rebindPlayer(g, priv, 'u7', 'NEWUID1234567890', 'คน 8'); g = json(g);
+      eq(g.roster.length, 15); ok(g.roster.indexOf('u7') < 0 && g.roster.indexOf('NEWUID1234567890') >= 0);
+      eq(g.aliases.NEWUID1234567890, 'คน 8');
+      if (oldOpt) ok(g.options[oldOpt.id].by.indexOf('NEWUID1234567890') >= 0 && g.options[oldOpt.id].by.indexOf('u7') < 0);
+      eq(Live.waitingFor(g, docs), ['NEWUID1234567890'], 'ต้องรอคนที่ย้ายมา ไม่ใช่ uid เดิม');
+      docs.push({ uid: 'NEWUID1234567890', round: 0, target: null });
+      eq(Live.waitingFor(g, docs).length, 0);
+      Live.revealRed(g, priv, docs); eq(g.round.phase, 'vote');
+    }],
+    ['ย้ายคนไปเบราว์เซอร์ใหม่: ห้ามกรรมการ/รหัสซ้ำ/รหัสผิดรูป/คนที่ใช้ใบแดงไปแล้ว', function () {
+      var ps = P(15), g = review(ps), priv = Live.startPlay(g, ps);
+      Live.startRound(g, priv, RC.mulberry32(5));
+      throws(function () { Live.rebindPlayer(Live.clone(g), priv, 'u0', 'NEWUID1234567890', 'x'); }, 'ห้ามย้ายกรรมการ');
+      throws(function () { Live.rebindPlayer(Live.clone(g), priv, 'u7', 'u3', 'x'); }, 'รหัสซ้ำกับคนในรายชื่อ');
+      throws(function () { Live.rebindPlayer(Live.clone(g), priv, 'u7', 'สั้น', 'x'); }, 'รหัสผิดรูป');
+      throws(function () { Live.rebindPlayer(Live.clone(g), priv, 'ghost', 'NEWUID1234567890', 'x'); }, 'ไม่อยู่ในรายชื่อ');
+      var p2 = Live.clone(priv); p2.spent.push('u7');
+      throws(function () { Live.rebindPlayer(Live.clone(g), p2, 'u7', 'NEWUID1234567890', 'x'); }, 'ใช้ใบแดงแล้ว');
     }]
   ];
 }
@@ -1286,7 +1386,11 @@ function demoBackend(asName) {
     if (params.get('demo')) q.set('demo', '1');
     return location.origin + location.pathname + '?' + q.toString();
   }
-  function playerOf(uid) { return S.players.filter(function (p) { return p.uid === uid; })[0]; }
+  function playerOf(uid) {
+    var p = S.players.filter(function (q) { return q.uid === uid; })[0];
+    if (!p && S.game && S.game.aliases && S.game.aliases[uid]) p = { uid: uid, name: S.game.aliases[uid], suggestion: '', joinedAt: 0 };
+    return p;
+  }
   function nameOf(uid) { var p = playerOf(uid); return p ? p.name : 'ผู้โหวต'; }
   function sortedPlayers() { return S.players.slice().sort(function (a, b) { return (a.joinedAt || 0) - (b.joinedAt || 0); }); }
   function me() { return playerOf(S.uid); }
@@ -1340,7 +1444,7 @@ function demoBackend(asName) {
     var used = false;
     for (var i = 0; i < g.rounds.length; i++) {
       if (g.rounds[i].redClosed) continue;
-      try { var d = await S.be.get(path('red/' + i + '_' + S.uid)); if (d && d.target !== null && d.target !== undefined) used = true; } catch (e) {}
+      try { var d = await S.be.get(path('red/' + g.rounds[i].index + '_' + S.uid)); if (d && d.target !== null && d.target !== undefined) used = true; } catch (e) {}
     }
     S.pastUsed = used; autoActions(); schedule();
   }
@@ -1505,7 +1609,7 @@ function demoBackend(asName) {
   }
   function myActionHtml() {
     var g = S.game, r = g.round;
-    if (!inRoster()) return '<section class="panel me"><p class="muted" style="margin:0">' + (g.roster.indexOf(S.uid) >= 0 ? 'กรรมการนำคุณออกจากรายชื่อคนโหวตแล้ว' : 'คุณไม่ได้อยู่ในรายชื่อคนโหวตของห้องนี้') + ' — ดูผลได้อย่างเดียว</p></section>';
+    if (!inRoster()) return '<section class="panel me"><p class="muted" style="margin:0">' + (g.roster.indexOf(S.uid) >= 0 ? 'กรรมการนำคุณออกจากรายชื่อคนโหวตแล้ว' : 'คุณไม่ได้อยู่ในรายชื่อคนโหวตของห้องนี้') + ' — ดูผลได้อย่างเดียว</p>' + (g.status === 'play' ? '<p class="small muted" style="margin:8px 0 0">ถ้าคุณลงทะเบียนไว้แล้วแต่เปลี่ยนเครื่องหรือเบราว์เซอร์ ให้ส่งรหัสนี้ให้กรรมการเพื่อย้ายชื่อมาที่เบราว์เซอร์นี้: <code id="myUid">' + esc(S.uid) + '</code> <button class="btn sm" data-act="copyUid">คัดลอกรหัส</button></p>' : '') + '</section>';
     var m = me(), head = '<div class="row" style="justify-content:space-between"><b>' + esc(m ? m.name : '') + '</b><span class="small muted">' + (S.usedKey === g.rounds.length ? (hasCard() ? '🟥 ยังมีใบแดง' : 'ใบแดงใช้แล้ว') : '') + '</span></div>';
     var h = '<section class="panel me">' + head;
     if (!r || r.phase === 'end') return h + '<p class="muted">รอกรรมการเริ่ม' + (r ? 'รอบถัดไป' : 'รอบแรก') + '</p></section>';
@@ -1573,6 +1677,17 @@ function demoBackend(asName) {
     var a = Live.active(g).filter(function (u) { return u !== g.admin; });
     h += '<details style="margin-top:10px"><summary class="small">นำคนที่หายไปออกจากรายชื่อ (ใช้เมื่อรอไม่ไหว)</summary><div class="people" style="margin-top:6px">' +
       a.map(function (u) { return '<span class="person">' + esc(nameOf(u)) + ' <button class="btn sm" data-act="remove" data-uid="' + esc(u) + '"' + dis() + '>นำออก</button></span>'; }).join('') + '</div></details>';
+    var sel = function (id, opts, ph) { return '<select id="' + id + '" style="flex:1;min-width:140px"><option value="">' + ph + '</option>' + opts.map(function (u) { return '<option value="' + esc(u) + '"' + (S.inputs[id] === u ? ' selected' : '') + '>' + esc(nameOf(u)) + '</option>'; }).join('') + '</select>'; };
+    if (r && r.phase === 'red' && g.rounds.length === 0) {
+      h += '<details style="margin-top:10px"><summary class="small">เพิ่มร้านกลางรอบ 1 (จับคู่ใหม่ ทุกคนส่งใบแดงใหม่)</summary>' +
+        '<p class="small muted" style="margin:6px 0">ใช้ได้เฉพาะรอบ 1 ก่อนเปิดใบแดง · ใบแดงที่ส่งไปแล้วไม่นับ ทุกคนต้องส่งใหม่ · ถ้าจำนวนร้านเป็นเลขคี่ จะมี 1 ร้านได้บายโดยสุ่ม</p>' +
+        '<div class="row"><div style="flex:2;min-width:160px">' + input('newShop', '', 'ชื่อร้านที่จะเพิ่ม', 60) + '</div>' + sel('shopBy', Live.active(g), 'ผู้เสนอ (ไม่บังคับ)') +
+        '<button class="btn" data-act="addShop"' + dis() + '>เพิ่มร้านและเริ่มรอบ 1 ใหม่</button></div></details>';
+    }
+    h += '<details style="margin-top:10px"><summary class="small">ย้ายคนไปเบราว์เซอร์ใหม่ (คนที่เปลี่ยนเครื่องแล้วโหวตไม่ได้)</summary>' +
+      '<p class="small muted" style="margin:6px 0">ให้คนนั้นเปิดลิงก์ห้องจากเครื่องใหม่ แล้วคัดลอก "รหัส" ที่หน้าจอแสดงส่งมาให้ จากนั้นเลือกชื่อและวางรหัสที่นี่ · ใช้ไม่ได้ถ้าคนนั้นใช้ใบแดงไปแล้ว</p>' +
+      '<div class="row">' + sel('rebindWho', a, 'เลือกชื่อ') + '<div style="flex:2;min-width:160px">' + input('rebindCode', '', 'รหัสจากเครื่องใหม่', 64) + '</div>' +
+      '<button class="btn" data-act="rebind"' + dis() + '>ย้าย</button></div></details>';
     return h + '</section>';
   }
   function pairsHtml(r) {
@@ -1657,6 +1772,7 @@ function demoBackend(asName) {
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.id === 'shopBy' || t.id === 'rebindWho') S.inputs[t.id] = t.value;
     if (t.classList.contains('gname')) { var gid = t.dataset.gid, v = t.value; delete S.inputs[t.id]; act(function () { return saveGame(function (g) { g.groups.forEach(function (x) { if (x.id === gid) x.name = Live.clean(v); }); }); }); }
     if (t.dataset.act === 'inc') { var gi = t.dataset.gid, on = t.checked; act(function () { return saveGame(function (g) { g.groups.forEach(function (x) { if (x.id === gi) x.include = on; }); }); }); }
     if (t.dataset.act === 'merge' && t.value) { var from = t.dataset.gid, into = t.value; act(function () { return saveGame(function (g) { g.groups = Live.mergeGroups(g.groups, from, into); }); }); }
@@ -1703,6 +1819,22 @@ function demoBackend(asName) {
         if (!confirm('นำ ' + nameOf(b.dataset.uid) + ' ออกจากรายชื่อคนโหวต? (กลับเข้ามาไม่ได้)')) return;
         var x = Live.clone(g); Live.removePlayer(x, b.dataset.uid, nameOf(b.dataset.uid)); await S.be.set(path(), x);
       });
+      case 'addShop': return act(async function () {
+        need(S.priv, 'ยังโหลดข้อมูลกรรมการไม่เสร็จ');
+        var nm = Live.clean(S.inputs.newShop); need(nm, 'กรอกชื่อร้านก่อน');
+        if (!confirm('เพิ่มร้าน "' + nm + '" และเริ่มรอบ 1 ใหม่? ทุกคนต้องส่งใบแดงใหม่ (ใบที่ส่งไปแล้วไม่นับ)')) return;
+        var x = Live.clone(g); Live.addOptionRestart(x, Live.clone(S.priv), nm, S.inputs.shopBy || null, Math.random); await S.be.set(path(), x);
+        S.inputs.newShop = ''; S.inputs.shopBy = '';
+      });
+      case 'rebind': return act(async function () {
+        need(S.priv, 'ยังโหลดข้อมูลกรรมการไม่เสร็จ');
+        var who = S.inputs.rebindWho, code = S.inputs.rebindCode; need(who, 'เลือกชื่อก่อน'); need(code, 'วางรหัสจากเครื่องใหม่ก่อน');
+        if (!confirm('ย้าย ' + nameOf(who) + ' ไปเบราว์เซอร์ที่มีรหัสนี้?')) return;
+        var x = Live.clone(g), priv = Live.clone(S.priv); Live.rebindPlayer(x, priv, who, code, nameOf(who));
+        await S.be.set(path('private/state'), priv); await S.be.set(path(), x);
+        S.inputs.rebindWho = ''; S.inputs.rebindCode = '';
+      });
+      case 'copyUid': try { navigator.clipboard.writeText(S.uid); b.textContent = 'คัดลอกแล้ว ✓'; } catch (err) {} return;
       case 'use': S.draft.use = b.dataset.v === '1'; if (!S.draft.use) S.draft.target = undefined; return schedule();
       case 'target': S.draft.target = +b.dataset.v; return schedule();
       case 'choose': S.draft.choices[b.dataset.pi] = b.dataset.v; return schedule();
